@@ -43,7 +43,7 @@ jobs:
             ${{ runner.os }}-gradle-8.2.1-
             ${{ runner.os }}-gradle-
 
-      - name: Set Android version 2.0 and permissions
+      - name: Set Android version 2.1 and permissions
         run: |
           node -e '
           const fs = require("fs");
@@ -60,8 +60,8 @@ jobs:
           const gradlePath = "android/app/build.gradle";
           if (fs.existsSync(gradlePath)) {
             let g = fs.readFileSync(gradlePath, "utf8");
-            g = g.replace(/versionCode\s+\d+/, "versionCode 2");
-            g = g.replace(/versionName\s+"[^"]+"/, "versionName \"2.0\"");
+            g = g.replace(/versionCode\s+\d+/, "versionCode 3");
+            g = g.replace(/versionName\s+"[^"]+"/, "versionName \"2.1\"");
             fs.writeFileSync(gradlePath, g, "utf8");
           }
           '
@@ -98,5 +98,5 @@ jobs:
             gh release delete-asset Latest gateman-offline-apk.zip --yes >/dev/null 2>&1 || true
             gh release upload Latest gateman-latest.apk --clobber
           else
-            gh release create Latest gateman-latest.apk --title "GateMan v2.0 APK" --notes "Fresh GateMan v2.0 APK build"
+            gh release create Latest gateman-latest.apk --title "GateMan v2.1 APK" --notes "Fresh GateMan v2.1 APK build"
           fi

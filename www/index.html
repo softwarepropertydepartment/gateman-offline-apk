@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GateMan Offline v2.0</title>
+  <title>GateMan Offline v2.1</title>
   <script src="./html5-qrcode.min.js"></script>
   <style>
     :root {
@@ -18,8 +18,9 @@
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     .card.red-flash { border-color: #ef4444; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.75); }
     h2, h3 { margin: 0 0 10px; }
-    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 5px; }
-    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 15px; outline: none; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+    input, select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 15px; outline: none; }
+    input[readonly] { opacity: 0.75; }
     button { width: 100%; padding: 11px 13px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; color: #fff; background: var(--primary); cursor: pointer; }
     button:active { transform: scale(0.98); }
     button.secondary { background: var(--card2); border: 1px solid var(--border); }
@@ -32,7 +33,8 @@
     .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #1e293b; border: 1px solid var(--border); margin-bottom: 10px; }
     .menu-btn { width: auto; padding: 8px 12px; font-size: 16px; }
     .pill-badge { background: #0f172a; border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
-    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .tabs button { padding: 10px 6px; font-size: 13px; }
     .status-box { padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 600; line-height: 1.4; margin: 10px 0; border: 1px solid transparent; }
     .st-ok { background: var(--ok-bg); border-color: #22c55e; color: #bbf7d0; }
     .st-err { background: var(--err-bg); border-color: #ef4444; color: #fecaca; }
@@ -46,6 +48,8 @@
     #reader-wrap.red-flash { border-color: #ef4444; box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.85); }
     #reader { width: 100%; min-height: 300px; }
     .match-box { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
+    .check-row { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 13px; color: var(--text); }
+    .check-row input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
     .small { font-size: 12px; color: var(--muted); }
     .hidden { display: none !important; }
     .drawer-bg { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 990; }
@@ -56,7 +60,7 @@
 <body>
 <div class="wrap">
   <div id="loginView" class="card">
-    <h2>GateMan Login <span class="small">v2.0</span></h2>
+    <h2>GateMan Login <span class="small">v2.1</span></h2>
     <label for="loginGasUrl">GAS Web App URL (/exec)</label>
     <input id="loginGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
     <label for="loginUsername">Gateman Username</label>
@@ -74,7 +78,7 @@
       <div class="row" style="flex:0 1 auto; gap:8px;">
         <button class="secondary menu-btn" onclick="toggleSideMenu(true)">☰</button>
         <div>
-          <strong style="font-size:15px;">GateMan v2.0</strong>
+          <strong style="font-size:15px;">GateMan v2.1</strong>
           <div class="small" id="lblUser">-</div>
         </div>
       </div>
@@ -104,8 +108,9 @@
     <div id="bundleBar" class="status-box st-warn">Data load ho raha hai...</div>
 
     <div class="tabs">
-      <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out Scanner</button>
-      <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard &amp; Sync</button>
+      <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out</button>
+      <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard</button>
+      <button id="tabBtnPass" class="secondary" onclick="switchMainTab('pass')">3. + Pass</button>
     </div>
 
     <div id="scannerCard" class="card">
@@ -122,10 +127,6 @@
       <div class="row">
         <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">📷 Camera QR</button>
         <button id="btnTorch" class="secondary" onclick="toggleTorch()">🔦 Torch</button>
-        <label class="secondary" style="margin:0;padding:11px 8px;border-radius:10px;text-align:center;font-size:13px;font-weight:700;color:#fff;background:var(--card2);border:1px solid var(--border);cursor:pointer;">
-          🖼️ Photo
-          <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleFileScan(event)" />
-        </label>
       </div>
 
       <div id="reader-wrap">
@@ -165,6 +166,63 @@
         <div id="serverRadioList" class="small" style="margin-top:4px;">Koi active radio notice nahi hai.</div>
       </div>
     </div>
+
+    <div id="tabPassCard" class="card hidden">
+      <h3>+ Naya Approved Pass Banayein</h3>
+      <div class="small" style="margin-bottom:8px;">Online hone par pass seedha server (Google Sheet) mein Approved save hoga.</div>
+
+      <label for="cpName">Poora Naam *</label>
+      <input id="cpName" type="text" maxlength="100" placeholder="Poora Naam likhein" />
+
+      <label for="cpFather">Father Name *</label>
+      <input id="cpFather" type="text" maxlength="100" placeholder="Walid ka naam likhein" />
+
+      <div class="row">
+        <div>
+          <label for="cpMobile">Mobile (10-digit) *</label>
+          <input id="cpMobile" type="tel" maxlength="10" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)" placeholder="10-digit Mobile" />
+        </div>
+        <div>
+          <label for="cpId4">ID Last 4 *</label>
+          <input id="cpId4" type="tel" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)" placeholder="4 digits" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="cpDistrict">Zila (District) *</label>
+          <select id="cpDistrict" onchange="syncPassDivision()"></select>
+        </div>
+        <div>
+          <label for="cpDivision">Sambhag (Auto)</label>
+          <input id="cpDivision" type="text" readonly placeholder="Auto-fill" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="cpCity">Shehar / Gaon *</label>
+          <input id="cpCity" type="text" maxlength="100" placeholder="Shehar ya gaon" />
+        </div>
+        <div>
+          <label for="cpCategory">Category</label>
+          <select id="cpCategory">
+            <option value="Guest">Guest</option>
+            <option value="Volunteer">Volunteer</option>
+            <option value="Zimmedar">Zimmedar</option>
+            <option value="Media">Media</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="check-row">
+        <input id="cpAutoIn" type="checkbox" checked />
+        <span>Pass bante hi Auto-IN entry darj karein</span>
+      </label>
+
+      <button id="btnCreatePass" onclick="handleCreatePass()">✅ Pass Banayein</button>
+      <div id="createPassMsg" class="status-box st-warn">Form bharkar button dabayein.</div>
+    </div>
   </div>
 </div>
 
@@ -175,6 +233,17 @@ const APK_UPDATE_URL = 'https://github.com/softwarepropertydepartment/gateman-of
 const MAX_QUEUE_LIMIT = 300;
 const MANUAL_COOLDOWN_MS = 15 * 60 * 1000;
 const DUPLICATE_LOCK_MS = 8000;
+
+const DEFAULT_RAJASTHAN_MAP = {
+  "Jaipur": ["Jaipur", "Kotputli-Behror", "Dausa", "Alwar", "Khairthal-Tijara", "Sikar", "Jhunjhunu"],
+  "Jodhpur": ["Jodhpur", "Pali", "Jalore", "Sirohi", "Phalodi"],
+  "Jaisalmer": ["Jaisalmer", "Barmer", "Balotra"],
+  "Ajmer": ["Ajmer", "Beawar", "Tonk", "Nagaur", "Didwana-Kuchaman", "Bhilwara"],
+  "Udaipur": ["Udaipur", "Chittorgarh", "Rajsamand", "Salumber", "Banswara", "Dungarpur", "Pratapgarh"],
+  "Bharatpur": ["Bharatpur", "Dholpur", "Karauli", "Deeg", "Sawai Madhopur"],
+  "Bikaner": ["Bikaner", "Sri Ganganagar", "Hanumangarh", "Churu"],
+  "Kota": ["Kota", "Bundi", "Baran", "Jhalawar"]
+};
 
 const SLOT_CONFIG = {
   1: { group: 'Slot A (1+4)', pushMins: [0, 10, 20, 30, 40, 50], pullMin: 0 },
@@ -196,6 +265,7 @@ let lastMinuteHandled = '';
 let audioCtxRef = null;
 let redAlertTimer = null;
 const recentScanMap = new Map();
+let districtToDivision = {};
 
 function defaultState() {
   return {
@@ -209,6 +279,7 @@ function defaultState() {
     passes: [],
     passStatusMap: {},
     radioAlerts: [],
+    rajasthanMap: DEFAULT_RAJASTHAN_MAP,
     bundleVersion: '',
     queue: [],
     failedScanIds: [],
@@ -231,7 +302,7 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
+  } catch (_) {
     const fb = document.getElementById('scanFeedback');
     if (fb) showStatus(fb, 'err', 'Storage full hai — pehle Data Upload karein.');
   }
@@ -261,6 +332,33 @@ function showStatus(el, type, msg) {
   el.className = 'status-box ' + cls;
   el.textContent = msg;
   el.classList.remove('hidden');
+}
+
+function populateDistrictDropdown() {
+  const map = (state.rajasthanMap && Object.keys(state.rajasthanMap).length) ? state.rajasthanMap : DEFAULT_RAJASTHAN_MAP;
+  districtToDivision = {};
+  const allDists = [];
+  Object.keys(map).forEach(div => {
+    (map[div] || []).forEach(dist => {
+      districtToDivision[dist] = div;
+      allDists.push(dist);
+    });
+  });
+  allDists.sort();
+  const sel = document.getElementById('cpDistrict');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">-- Zila chunein --</option>' +
+    allDists.map(d => `<option value="${escHtml(d)}">${escHtml(d)}</option>`).join('');
+  if (prev && districtToDivision[prev]) sel.value = prev;
+  syncPassDivision();
+}
+
+function syncPassDivision() {
+  const dEl = document.getElementById('cpDistrict');
+  const vEl = document.getElementById('cpDivision');
+  if (!dEl || !vEl) return;
+  vEl.value = districtToDivision[dEl.value] || '';
 }
 
 function getAudioCtx() {
@@ -356,12 +454,18 @@ function toggleSideMenu(open) {
 function switchMainTab(tab) {
   const cEntry = document.getElementById('scannerCard');
   const cDash = document.getElementById('tabDashCard');
+  const cPass = document.getElementById('tabPassCard');
   const bEntry = document.getElementById('tabBtnEntry');
   const bDash = document.getElementById('tabBtnDash');
+  const bPass = document.getElementById('tabBtnPass');
   if (cEntry) cEntry.classList.toggle('hidden', tab !== 'entry');
   if (cDash) cDash.classList.toggle('hidden', tab !== 'dash');
+  if (cPass) cPass.classList.toggle('hidden', tab !== 'pass');
   if (bEntry) bEntry.classList.toggle('secondary', tab !== 'entry');
   if (bDash) bDash.classList.toggle('secondary', tab !== 'dash');
+  if (bPass) bPass.classList.toggle('secondary', tab !== 'pass');
+  if (tab !== 'entry' && camRunning) stopCamera();
+  if (tab === 'pass') populateDistrictDropdown();
   renderAllUI();
 }
 
@@ -576,17 +680,30 @@ function processCode(rawCode, fromCamera) {
   stampScanCooldown(codeKey, currentMode);
 
   const prevMode = (state.passStatusMap && state.passStatusMap[codeKey]) || '';
-  let flag = 'OK';
-  if (currentMode === 'IN' && prevMode === 'IN') flag = 'DOUBLE_IN';
-  else if (currentMode === 'OUT' && prevMode === 'OUT') flag = 'DOUBLE_OUT';
-  else if (currentMode === 'OUT' && prevMode !== 'IN') flag = 'OUT_WITHOUT_IN';
+  const label = chosen.fullName || codeKey;
+
+  if (currentMode === 'IN' && prevMode === 'IN') {
+    if (ml) ml.classList.add('hidden');
+    triggerRedAlert(`DOUBLE IN (BLOCKED): ${label} (${codeKey}) pahle se andar hain!`, `${label} pahle se andar hain`);
+    return;
+  }
+  if (currentMode === 'OUT' && prevMode === 'OUT') {
+    if (ml) ml.classList.add('hidden');
+    triggerRedAlert(`DOUBLE OUT (BLOCKED): ${label} (${codeKey}) pahle se bahar hain!`, `${label} pahle se bahar hain`);
+    return;
+  }
+  if (currentMode === 'OUT' && prevMode !== 'IN') {
+    if (ml) ml.classList.add('hidden');
+    triggerRedAlert(`OUT WITHOUT IN (BLOCKED): ${label} (${codeKey}) ki IN entry nahi mili!`, `${label} ki in entry nahi mili`);
+    return;
+  }
 
   const entry = {
     clientScanId: 'APK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
     query: chosen.shortCode || chosen.passId || preToken,
     matchedCode: codeKey,
     mode: currentMode,
-    flag: flag,
+    flag: 'OK',
     clientTs: new Date().toISOString()
   };
 
@@ -599,21 +716,124 @@ function processCode(rawCode, fromCamera) {
   renderAllUI();
   if (ml) ml.classList.add('hidden');
 
-  const label = chosen.fullName || codeKey;
-  if (flag === 'DOUBLE_IN') {
-    triggerRedAlert(`DOUBLE IN: ${label} (${codeKey}) pahle se andar hain!`, `${label} pahle se andar hain`);
-  } else if (flag === 'DOUBLE_OUT') {
-    triggerRedAlert(`DOUBLE OUT: ${label} (${codeKey}) pahle se bahar hain!`, `${label} pahle se bahar hain`);
-  } else if (flag === 'OUT_WITHOUT_IN') {
-    triggerRedAlert(`OUT WITHOUT IN: ${label} (${codeKey}) ki IN entry nahi mili!`, `${label} ki in entry nahi mili`);
-  } else {
-    playOkBeep();
-    vibratePattern([90]);
-    showStatus(fb, 'ok', `✅ ${currentMode} OK: ${label} (${codeKey})`);
-  }
+  playOkBeep();
+  vibratePattern([90]);
+  showStatus(fb, 'ok', `✅ ${currentMode} OK: ${label} (${codeKey})`);
 
   if (state.queue.length >= MAX_QUEUE_LIMIT) {
     pushQueueToServer('300-log limit');
+  }
+}
+
+async function handleCreatePass() {
+  getAudioCtx();
+  const msgEl = document.getElementById('createPassMsg');
+  const btn = document.getElementById('btnCreatePass');
+  const fullName = (document.getElementById('cpName').value || '').trim();
+  const fatherName = (document.getElementById('cpFather').value || '').trim();
+  const mobile = normalizeTen(document.getElementById('cpMobile').value || '');
+  const idLast4 = String(document.getElementById('cpId4').value || '').replace(/\D/g, '');
+  const district = (document.getElementById('cpDistrict').value || '').trim();
+  const division = (document.getElementById('cpDivision').value || '').trim() || districtToDivision[district] || '';
+  const city = (document.getElementById('cpCity').value || '').trim();
+  const category = (document.getElementById('cpCategory').value || 'Guest').trim();
+  const autoIn = Boolean(document.getElementById('cpAutoIn') && document.getElementById('cpAutoIn').checked);
+
+  if (!fullName) return showStatus(msgEl, 'err', 'Poora Naam likhna zaroori hai.');
+  if (!fatherName) return showStatus(msgEl, 'err', 'Father Name likhna zaroori hai.');
+  if (mobile.length !== 10) return showStatus(msgEl, 'err', '10-ankon ka sahi Mobile number likhein.');
+  if (idLast4.length !== 4) return showStatus(msgEl, 'err', 'ID ke theek 4 ank likhein.');
+  if (!district || !division) return showStatus(msgEl, 'err', 'Zila (District) select karein.');
+  if (!city) return showStatus(msgEl, 'err', 'Shehar / Gaon ka naam likhein.');
+  if (!navigator.onLine) {
+    return showStatus(msgEl, 'err', 'Naya pass server par banane ke liye internet chalu karein.');
+  }
+
+  btn.disabled = true;
+  showStatus(msgEl, 'warn', 'Server par naya Approved pass ban raha hai...');
+
+  try {
+    if (!state.token) await reloginForToken();
+    const passPayload = {
+      eventId: state.eventId,
+      fullName, fatherName, mobile, idLast4,
+      division, district, city, category, photoData: ''
+    };
+    let res = await postGas({ action: 'createPass', token: state.token, passPayload });
+    if (res && res.sessionExpired) {
+      const ok = await reloginForToken();
+      if (ok) res = await postGas({ action: 'createPass', token: state.token, passPayload });
+    }
+
+    if (!res || !res.success || !res.pass) {
+      const m = (res && res.message) || 'Pass nahi ban saka.';
+      if (m.indexOf('Unknown action') !== -1) {
+        showStatus(msgEl, 'err', 'GAS Code.js mein createPass deploy nahi hua hai. Pehle backend deploy karein.');
+      } else {
+        showStatus(msgEl, 'err', m);
+      }
+      playAlertBeep();
+      return;
+    }
+
+    const p = res.pass;
+    const codeKey = String(p.shortCode || p.passId || '').toUpperCase();
+    const lightPass = {
+      passId: p.passId,
+      eventId: p.eventId || state.eventId,
+      serialNo: p.serialNo || 0,
+      shortCode: p.shortCode || '',
+      fullName: p.fullName || fullName,
+      fatherName: p.fatherName || fatherName,
+      mobile: p.mobile || mobile,
+      idLast4: p.idLast4 || idLast4,
+      division: p.division || division,
+      district: p.district || district,
+      city: p.city || city,
+      category: p.category || category,
+      approvalStatus: p.approvalStatus || 'APPROVED',
+      gateStatus: autoIn ? 'IN' : (p.gateStatus || 'NOT_ATTENDED')
+    };
+
+    state.passes = (state.passes || []).filter(x => x.passId !== lightPass.passId);
+    state.passes.unshift(lightPass);
+
+    if (autoIn && codeKey) {
+      state.passStatusMap = state.passStatusMap || {};
+      state.passStatusMap[codeKey] = 'IN';
+      state.queue = Array.isArray(state.queue) ? state.queue : [];
+      state.queue.push({
+        clientScanId: 'APK_NEW_IN_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        query: lightPass.shortCode || lightPass.passId,
+        matchedCode: codeKey,
+        mode: 'IN',
+        flag: 'OK',
+        clientTs: new Date().toISOString()
+      });
+      stampScanCooldown(codeKey, 'IN');
+    }
+
+    saveState();
+    renderAllUI();
+    playOkBeep();
+    vibratePattern([90]);
+
+    document.getElementById('cpName').value = '';
+    document.getElementById('cpFather').value = '';
+    document.getElementById('cpMobile').value = '';
+    document.getElementById('cpId4').value = '';
+    document.getElementById('cpCity').value = '';
+
+    const serialTxt = lightPass.serialNo ? ` (#${String(lightPass.serialNo).padStart(4, '0')})` : '';
+    showStatus(msgEl, 'ok', `✅ Pass Bana: ${lightPass.shortCode}${serialTxt} — ${lightPass.fullName}${autoIn ? ' | Auto-IN Darj!' : ''}`);
+
+    if (autoIn) {
+      pushQueueToServer('new-pass-in');
+    }
+  } catch (err) {
+    showStatus(msgEl, 'err', 'Network error: ' + (err && err.message ? err.message : err));
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -673,20 +893,6 @@ async function toggleTorch() {
   }
 }
 
-async function handleFileScan(event) {
-  const file = event && event.target && event.target.files && event.target.files[0];
-  if (!file || !window.Html5Qrcode) return;
-  const temp = html5QrCode || new Html5Qrcode('reader');
-  try {
-    const res = await temp.scanFile(file, true);
-    processCode(res, false);
-  } catch (_) {
-    triggerRedAlert('Photo mein QR code nahi mila.');
-  } finally {
-    event.target.value = '';
-  }
-}
-
 async function postGas(payload) {
   const res = await fetch(state.gasUrl, {
     method: 'POST',
@@ -702,6 +908,7 @@ async function reloginForToken() {
     const d = await postGas({ action: 'login', username: state.username, password: state.password });
     if (d && d.success && d.token && d.user && d.user.role === 'GATEMAN') {
       state.token = d.token;
+      if (d.rajasthanMap && Object.keys(d.rajasthanMap).length) state.rajasthanMap = d.rajasthanMap;
       saveState();
       return d;
     }
@@ -751,12 +958,14 @@ async function handleLogin() {
     state.slot = inferSlotFromUsername(state.username);
     state.passes = Array.isArray(bundle.passes) ? bundle.passes : [];
     state.radioAlerts = Array.isArray(bundle.radioAlerts) ? bundle.radioAlerts : [];
+    if (data.rajasthanMap && Object.keys(data.rajasthanMap).length) state.rajasthanMap = data.rajasthanMap;
     state.bundleVersion = new Date().toISOString();
     rebuildPassStatusMap();
     saveState();
 
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('workView').classList.remove('hidden');
+    populateDistrictDropdown();
     renderAllUI();
 
     const bar = document.getElementById('bundleBar');
@@ -976,6 +1185,7 @@ async function logout() {
 function initUI() {
   document.getElementById('loginGasUrl').value = state.gasUrl || '';
   document.getElementById('loginUsername').value = state.username || '';
+  populateDistrictDropdown();
 
   if (state.loggedIn && state.gasUrl && state.username && state.password) {
     document.getElementById('loginView').classList.add('hidden');
