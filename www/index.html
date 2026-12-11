@@ -1,307 +1,713 @@
 <!DOCTYPE html>
 <html lang="hi">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Gateman Offline Scanner</title>
-<link rel="manifest" href="./manifest.json" />
-<script src="./html5-qrcode.min.js"></script>
-<style>
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #111827; color: #f9fafb; }
-  .card { background: #1f2937; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-  input, select, button { width: 100%; box-sizing: border-box; padding: 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #374151; font-size: 15px; }
-  input, select { background: #111827; color: #f9fafb; }
-  button { background: #2563eb; color: #fff; font-weight: 600; border: none; cursor: pointer; }
-  button.sec { background: #374151; }
-  .row { display: flex; gap: 8px; }
-  .row > * { flex: 1; }
-  #reader { width: 100%; margin-top: 8px; }
-  .msg { padding: 10px; border-radius: 8px; margin-top: 8px; font-weight: 600; }
-  .ok { background: #065f46; color: #ecfdf5; }
-  .err { background: #7f1d1d; color: #fef2f2; }
-  .small { font-size: 13px; color: #d1d5db; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gateman Offline</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card2: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #2563eb;
+      --ok: #15803d;
+      --ok-bg: #052e16;
+      --err: #dc2626;
+      --err-bg: #450a0a;
+      --warn: #d97706;
+      --warn-bg: #451a03;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 540px; margin: 0 auto; padding: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    h2 { margin: 0 0 12px; font-size: 19px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 5px; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card2);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+    input:focus { border-color: #60a5fa; }
+    button {
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      background: var(--primary);
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.99); }
+    button.secondary { background: var(--card2); border: 1px solid var(--border); }
+    button.active-mode { background: #16a34a; color: #fff; }
+    button.danger { background: var(--err); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+    .badge { padding: 4px 8px; border-radius: 8px; background: var(--card2); font-size: 12px; color: #cbd5e1; }
+    .status-box {
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.4;
+      margin: 10px 0;
+      border: 1px solid transparent;
+    }
+    .st-ok { background: var(--ok-bg); border-color: #22c55e; color: #bbf7d0; }
+    .st-err { background: var(--err-bg); border-color: #ef4444; color: #fecaca; }
+    .st-warn { background: var(--warn-bg); border-color: #f59e0b; color: #fde68a; }
+    #reader-wrap {
+      display: none;
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #3b82f6;
+      background: #000;
+    }
+    #reader { width: 100%; min-height: 360px; }
+    .match-box {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .hidden { display: none; }
+    .small { font-size: 12px; color: var(--muted); }
+    .admin-panel {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+  </style>
 </head>
 <body>
+<div class="wrap">
+  <!-- 1. LOGIN SCREEN (Website style) -->
+  <div id="loginView" class="card">
+    <h2>Gateman Login</h2>
+    <label for="loginGasUrl">GAS Web App URL (/exec)</label>
+    <input id="loginGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
 
-<div id="loginBox" class="card">
-  <h3>Gateman Login (Offline Bundle)</h3>
-  <label class="small">GAS Web App URL (/exec)</label>
-  <input id="gasUrl" placeholder="https://script.google.com/macros/s/.../exec" />
-  <label class="small">Event ID</label>
-  <input id="evId" placeholder="EVT2026" />
-  <label class="small">Gateman ID / Name</label>
-  <input id="gateUser" placeholder="Gate-1 / Altaf" />
-  <button onclick="loginAndLoadBundle()">Login &amp; Download Bundle</button>
-</div>
+    <label for="loginEventId">Event ID</label>
+    <input id="loginEventId" type="text" placeholder="EVT01" />
 
-<div id="appBox" class="card" style="display:none;">
-  <div class="row">
-    <div><strong>User:</strong> <span id="uLabel"></span></div>
-    <div><strong>Queue:</strong> <span id="qCount">0</span></div>
+    <label for="loginUserId">Gateman ID</label>
+    <input id="loginUserId" type="text" placeholder="gate1" />
+
+    <label for="loginPassword">Password</label>
+    <input id="loginPassword" type="password" placeholder="Password daalein" />
+
+    <div style="margin-top: 14px;">
+      <button id="btnLogin" onclick="handleLogin()">Login &amp; Download Data</button>
+    </div>
+    <div id="loginStatus" class="status-box hidden"></div>
   </div>
-  <div class="small" id="bundleInfo">Bundle: 0 passes</div>
 
-  <div class="row">
-    <button class="sec" onclick="setMode('IN')">Mode: IN</button>
-    <button class="sec" onclick="setMode('OUT')">Mode: OUT</button>
-    <button class="sec" onclick="syncNow(false)">Sync Now</button>
-  </div>
-  <div class="small" id="modeLabel">Current Mode: IN</div>
+  <!-- 2. MAIN WORK SCREEN -->
+  <div id="workView" class="hidden">
+    <div class="card">
+      <div class="top-bar">
+        <div>
+          <strong id="lblUser">User</strong>
+          <span id="lblSlot" class="badge">Slot -</span>
+        </div>
+        <div class="badge">Queue: <span id="lblQueue">0</span> / 300</div>
+      </div>
+      <div id="bundleBar" class="status-box st-warn">Data load ho raha hai...</div>
+      <div class="small" id="scheduleInfo"></div>
+    </div>
 
-  <input id="scanInput" placeholder="Short Code (A920), 4-digit ID, ya 10-digit Mobile" onkeydown="if(event.key==='Enter') runScan()" />
-  <div class="row">
-    <button onclick="runScan()">Verify / Scan</button>
-    <button class="sec" onclick="toggleCam()">Camera QR</button>
+    <div id="scannerCard" class="card hidden">
+      <div class="row">
+        <button id="btnModeIn" class="active-mode" onclick="setMode('IN')">Mode: IN</button>
+        <button id="btnModeOut" class="secondary" onclick="setMode('OUT')">Mode: OUT</button>
+      </div>
+
+      <label for="codeInput">Pass Code ya Last 4 Digits</label>
+      <input id="codeInput" type="text" inputmode="numeric" placeholder="Last 4 digits ya full pass code" />
+
+      <div class="row" style="margin-top: 10px;">
+        <button onclick="handleManualVerify()">Verify / Scan</button>
+        <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">Camera QR</button>
+      </div>
+
+      <div id="reader-wrap">
+        <div id="reader"></div>
+        <div style="padding: 8px;">
+          <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
+        </div>
+      </div>
+
+      <label for="fileInput">Gallery QR Image</label>
+      <input id="fileInput" type="file" accept="image/*" onchange="handleFileScan(event)" />
+
+      <div id="scanFeedback" class="status-box st-warn">Ready to scan.</div>
+      <div id="matchList" class="match-box hidden"></div>
+    </div>
+
+    <!-- Hidden / Password-protected Internal Controls -->
+    <div class="card">
+      <div class="row">
+        <button class="secondary" onclick="toggleAdminPanel()">Internal / Sync Controls</button>
+        <button class="secondary" onclick="logout()">Logout</button>
+      </div>
+
+      <div id="adminPanel" class="admin-panel hidden">
+        <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
+        <div class="row" style="margin-top: 8px;">
+          <button class="secondary" onclick="manualPushWithAuth()">Manual Push (15m Rule)</button>
+          <button class="secondary" onclick="forcePullNow()">Force Pull Data</button>
+        </div>
+        <div id="adminMsg" class="small" style="margin-top: 8px;"></div>
+      </div>
+    </div>
   </div>
-  <label class="small">Gallery QR Image (No photo saved)</label>
-  <input type="file" accept="image/*" onchange="scanGallery(event)" />
-  <div id="reader"></div>
-  <div id="statusBox"></div>
-  <button class="sec" onclick="logoutGate()">Logout</button>
 </div>
 
 <script>
-const FIFTEEN_MIN_MS = 15 * 60 * 1000;
-let GATE_MODE = 'IN';
-let qrScanner = null;
-let syncTimer = null;
+/**
+ * 3-Slot Pairing Rules:
+ * Slot 1 (ID 1 + ID 4): Push :00,:10,:20,:30,:40,:50 | Pull :00 every hour
+ * Slot 2 (ID 2 + ID 5): Push :02,:12,:22,:32,:42,:52 | Pull :05 every hour
+ * Slot 3 (ID 3 + ID 6): Push :04,:14,:24,:34,:44,:54 | Pull :10 every hour
+ * Emergency push limit: 300 pending logs.
+ * Manual push cooldown: 15 minutes.
+ */
+const STORAGE_KEY = 'gateman_v2_state';
+const MAX_QUEUE_LIMIT = 300;
+const MANUAL_COOLDOWN_MS = 15 * 60 * 1000;
 
-function norm10(raw) {
-  const d = String(raw || '').replace(/\D/g, '');
-  if (d.length === 10) return d;
-  if (d.length === 12 && d.indexOf('91') === 0) return d.slice(2);
-  if (d.length === 11 && d.indexOf('0') === 0) return d.slice(1);
-  return '';
+const SLOT_CONFIG = {
+  1: { group: 'Slot A (1+4)', pushMins: [0, 10, 20, 30, 40, 50], pullMin: 0 },
+  2: { group: 'Slot B (2+5)', pushMins: [2, 12, 22, 32, 42, 52], pullMin: 5 },
+  3: { group: 'Slot C (3+6)', pushMins: [4, 14, 24, 34, 44, 54], pullMin: 10 },
+  4: { group: 'Slot A (1+4)', pushMins: [1, 11, 21, 31, 41, 51], pullMin: 0 },
+  5: { group: 'Slot B (2+5)', pushMins: [3, 13, 23, 33, 43, 53], pullMin: 5 },
+  6: { group: 'Slot C (3+6)', pushMins: [5, 15, 25, 35, 45, 55], pullMin: 10 }
+};
+
+let state = loadState();
+let currentMode = 'IN';
+let html5QrCode = null;
+let camRunning = false;
+let lastMinuteHandled = '';
+let isBusy = false;
+let waitingTask = null; // 'PULL' or 'PUSH' so nothing drops while busy
+let lastScannedKey = '';
+let lastScannedAt = 0;
+
+function defaultState() {
+  return {
+    loggedIn: false,
+    gasUrl: '',
+    eventId: '',
+    gatemanId: '',
+    password: '',
+    slot: 1,
+    passes: [],
+    passStatusMap: {}, // pass_code -> 'IN' | 'OUT'
+    bundleVersion: '',
+    queue: [],
+    lastPushAt: 0,
+    lastPullKey: ''
+  };
 }
 
-function getCfg() {
-  try { return JSON.parse(localStorage.getItem('GM_CFG') || 'null'); } catch (e) { return null; }
-}
-
-function setCfg(cfg) {
-  localStorage.setItem('GM_CFG', JSON.stringify(cfg));
-}
-
-function getBundle(evId) {
+function loadState() {
   try {
-    const raw = localStorage.getItem('GM_BUNDLE_' + evId);
-    const obj = raw ? JSON.parse(raw) : null;
-    return Array.isArray(obj && obj.passes) ? obj.passes : [];
-  } catch (e) { return []; }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? Object.assign(defaultState(), JSON.parse(raw)) : defaultState();
+  } catch (_) {
+    return defaultState();
+  }
 }
 
-function saveBundle(evId, passes) {
-  localStorage.setItem('GM_BUNDLE_' + evId, JSON.stringify({ passes, ts: Date.now() }));
-  updateStats();
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-function getQueue() {
-  try { return JSON.parse(localStorage.getItem('GM_QUEUE') || '[]'); } catch (e) { return []; }
+function showStatus(el, type, msg) {
+  el.className = 'status-box ' + (type === 'ok' ? 'st-ok' : type === 'err' ? 'st-err' : 'st-warn');
+  el.textContent = msg;
+  el.classList.remove('hidden');
 }
 
-function saveQueue(q) {
-  localStorage.setItem('GM_QUEUE', JSON.stringify(q));
-  updateStats();
+function rebuildPassStatusMap() {
+  const map = {};
+  (state.passes || []).forEach(p => {
+    if (p && p.c && (p.lm === 'IN' || p.lm === 'OUT')) {
+      map[p.c] = p.lm;
+    }
+  });
+  // Overlay un-synced local queue in chronological order so local scans stay accurate
+  (state.queue || []).forEach(q => {
+    if (q && q.matchedPass && (q.mode === 'IN' || q.mode === 'OUT')) {
+      map[q.matchedPass] = q.mode;
+    }
+  });
+  state.passStatusMap = map;
 }
 
-function setMode(m) {
-  GATE_MODE = m;
-  document.getElementById('modeLabel').textContent = 'Current Mode: ' + GATE_MODE;
+function initUI() {
+  document.getElementById('loginGasUrl').value = state.gasUrl || '';
+  document.getElementById('loginEventId').value = state.eventId || '';
+  document.getElementById('loginUserId').value = state.gatemanId || '';
+
+  if (state.loggedIn && state.gasUrl && state.eventId && state.gatemanId && state.password) {
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('workView').classList.remove('hidden');
+    rebuildPassStatusMap();
+    renderWorkHeader();
+    if (Array.isArray(state.passes) && state.passes.length > 0) {
+      setBundleReadyUI();
+    } else {
+      pullBundle(true);
+    }
+  } else {
+    document.getElementById('loginView').classList.remove('hidden');
+    document.getElementById('workView').classList.add('hidden');
+  }
+  setInterval(schedulerTick, 10000);
 }
 
-function showMsg(ok, text) {
-  const box = document.getElementById('statusBox');
-  box.innerHTML = '<div class="msg ' + (ok ? 'ok' : 'err') + '">' + text + '</div>';
-}
+async function handleLogin() {
+  const gasUrl = document.getElementById('loginGasUrl').value.trim();
+  const eventId = document.getElementById('loginEventId').value.trim();
+  const gatemanId = document.getElementById('loginUserId').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const st = document.getElementById('loginStatus');
 
-function updateStats() {
-  const cfg = getCfg();
-  if (!cfg) return;
-  const passes = getBundle(cfg.evId);
-  const q = getQueue();
-  document.getElementById('uLabel').textContent = cfg.gateUser + ' (' + cfg.evId + ')';
-  document.getElementById('bundleInfo').textContent = 'Bundle: ' + passes.length + ' passes (Offline Ready)';
-  document.getElementById('qCount').textContent = q.length;
-}
-
-async function loginAndLoadBundle() {
-  const gasUrl = document.getElementById('gasUrl').value.trim();
-  const evId = document.getElementById('evId').value.trim();
-  const gateUser = document.getElementById('gateUser').value.trim();
-  if (!gasUrl || !evId || !gateUser) {
-    alert('URL, Event ID, aur Gateman ID bharein');
+  if (!gasUrl || !eventId || !gatemanId || !password) {
+    showStatus(st, 'err', 'Kripya GAS URL, Event ID, Gateman ID aur Password teeno bharein.');
     return;
   }
-  const cfg = { gasUrl, evId, gateUser };
-  setCfg(cfg);
-  showApp();
+
+  const btn = document.getElementById('btnLogin');
+  btn.disabled = true;
+  showStatus(st, 'warn', 'Login verify karke data download kiya ja raha hai...');
 
   try {
     const res = await fetch(gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'getGateEventBundle', eventId: evId, gateUser })
+      body: JSON.stringify({ action: 'loginAndBundle', eventId, gatemanId, password })
     });
     const data = await res.json();
-    const list = (data && (data.passes || (data.bundle && data.bundle.passes))) || [];
-    saveBundle(evId, list);
-    showMsg(true, 'Bundle loaded: ' + list.length + ' passes');
-  } catch (e) {
-    const existing = getBundle(evId);
-    showMsg(existing.length > 0, existing.length > 0
-      ? 'Offline mode: ' + existing.length + ' cached passes active'
-      : 'Bundle download failed: ' + e.message);
-  }
-}
-
-function matchPass(passes, rawQuery, evId) {
-  let tok = String(rawQuery || '').trim().toUpperCase();
-  if (!tok) return { ok: false, reason: 'Code ya number khali hai' };
-  if (tok.indexOf('|') !== -1) {
-    const parts = tok.split('|');
-    const qEv = (parts[0] || '').trim();
-    if (qEv && evId && qEv !== evId.toUpperCase()) return { ok: false, reason: 'Doosre event ka QR' };
-    tok = (parts[2] || parts[1] || '').trim().toUpperCase();
-  }
-  const mob10 = norm10(tok);
-  const digits = tok.replace(/\D/g, '');
-  const id4Hits = [];
-
-  for (let i = 0; i < passes.length; i++) {
-    const p = passes[i];
-    if (!p || p.approvalStatus === 'REPLACED') continue;
-    const sc = String(p.shortCode || '').toUpperCase();
-    const pid = String(p.passId || '').toUpperCase();
-    const pmob = norm10(p.mobile || '');
-    if ((sc && sc === tok) || (pid && pid === tok) || (mob10 && pmob === mob10)) {
-      return { ok: true, pass: p, index: i };
+    if (!data || !data.ok) {
+      showStatus(st, 'err', (data && data.error) || 'Login fail ho gaya.');
+      btn.disabled = false;
+      return;
     }
-    if (digits.length === 4 && tok === digits && String(p.idLast4 || '').trim() === digits) {
-      id4Hits.push({ pass: p, index: i });
+
+    const passes = Array.isArray(data.passes) ? data.passes : [];
+    const slot = Number(data.slot || 1);
+
+    state.loggedIn = true;
+    state.gasUrl = gasUrl;
+    state.eventId = eventId;
+    state.gatemanId = gatemanId;
+    state.password = password;
+    state.slot = SLOT_CONFIG[slot] ? slot : 1;
+    state.passes = passes;
+    state.bundleVersion = data.bundleVersion || new Date().toISOString();
+    rebuildPassStatusMap();
+    saveState();
+
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('workView').classList.remove('hidden');
+    renderWorkHeader();
+
+    if (passes.length > 0) {
+      setBundleReadyUI();
+    } else {
+      setBundleEmptyUI('Server se 0 passes aaye. Sheet mein event_id check karein.');
     }
+  } catch (err) {
+    showStatus(st, 'err', 'Network/Server error: ' + err.message);
+  } finally {
+    btn.disabled = false;
   }
-  if (id4Hits.length === 1) return { ok: true, pass: id4Hits[0].pass, index: id4Hits[0].index };
-  if (id4Hits.length > 1) return { ok: false, reason: id4Hits.length + ' matches on 4-digit ID — enter Short Code or Mobile' };
-  return { ok: false, reason: 'Pass nahi mila: ' + tok };
 }
 
-function runScan(overrideCode) {
-  const cfg = getCfg();
-  if (!cfg) return;
-  const inp = document.getElementById('scanInput');
-  const raw = overrideCode !== undefined ? overrideCode : inp.value;
-  const passes = getBundle(cfg.evId);
-  const hit = matchPass(passes, raw, cfg.evId);
-
-  if (!hit.ok) {
-    showMsg(false, hit.reason);
-    return;
-  }
-
-  const p = hit.pass;
-  const nowIso = new Date().toISOString();
-  passes[hit.index].gateStatus = GATE_MODE;
-  passes[hit.index].lastScanAt = nowIso;
-  saveBundle(cfg.evId, passes);
-
-  const q = getQueue();
-  const clientScanId = 'SCAN_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-  q.push({
-    clientScanId,
-    eventId: cfg.evId,
-    code: p.shortCode || p.passId,
-    mode: GATE_MODE,
-    timestamp: nowIso,
-    gateUser: cfg.gateUser
-  });
-  saveQueue(q);
-
-  if (overrideCode === undefined) inp.value = '';
-  showMsg(true, GATE_MODE + ' DONE: ' + (p.shortCode || '') + ' — ' + (p.fullName || 'Pass'));
+function renderWorkHeader() {
+  const cfg = SLOT_CONFIG[state.slot] || SLOT_CONFIG[1];
+  document.getElementById('lblUser').textContent = `${state.gatemanId} (${state.eventId})`;
+  document.getElementById('lblSlot').textContent = `ID-${state.slot} | ${cfg.group}`;
+  document.getElementById('lblQueue').textContent = String(state.queue.length);
+  document.getElementById('scheduleInfo').textContent =
+    `Push: :${cfg.pushMins.map(m => String(m).padStart(2, '0')).join(', :')} | Pull: :${String(cfg.pullMin).padStart(2, '0')} | Limit: 300`;
 }
 
-async function syncNow(silent) {
-  const cfg = getCfg();
-  if (!cfg || !navigator.onLine) {
-    if (!silent) showMsg(false, 'Internet available nahi hai — queue safe hai');
+function setBundleReadyUI() {
+  const bar = document.getElementById('bundleBar');
+  showStatus(bar, 'ok', `Data Ready: ${state.passes.length} passes loaded (${state.bundleVersion.slice(0, 16)})`);
+  document.getElementById('scannerCard').classList.remove('hidden');
+}
+
+function setBundleEmptyUI(msg) {
+  const bar = document.getElementById('bundleBar');
+  showStatus(bar, 'err', msg || 'Data download nahi hua. Work shuru nahi ho sakta.');
+  document.getElementById('scannerCard').classList.add('hidden');
+}
+
+function drainWaitingTask() {
+  if (!waitingTask || isBusy) return;
+  const next = waitingTask;
+  waitingTask = null;
+  setTimeout(() => {
+    if (next === 'PULL') pullBundle(false);
+    else if (next === 'PUSH') pushQueueToServer('waiting-queue');
+  }, 1500);
+}
+
+async function pullBundle(isInitial) {
+  if (!state.loggedIn) return;
+  if (isBusy) {
+    waitingTask = 'PULL';
     return;
   }
-  const q = getQueue();
-  if (!q.length) {
-    if (!silent) showMsg(true, 'Koi pending scan nahi hai');
-    return;
-  }
+  isBusy = true;
+  const bar = document.getElementById('bundleBar');
+  showStatus(bar, 'warn', isInitial ? 'Initial data download ho raha hai...' : 'Hourly data update ho raha hai...');
+
   try {
-    const res = await fetch(cfg.gasUrl, {
+    const res = await fetch(state.gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'syncOfflineScans', eventId: cfg.evId, scans: q })
+      body: JSON.stringify({
+        action: 'loginAndBundle',
+        eventId: state.eventId,
+        gatemanId: state.gatemanId,
+        password: state.password
+      })
     });
     const data = await res.json();
-    if (data && data.success) {
-      saveQueue([]);
-      if (!silent) showMsg(true, 'Synced ' + q.length + ' scans to server');
-    } else if (!silent) {
-      showMsg(false, 'Sync response incomplete');
+    if (data && data.ok && Array.isArray(data.passes) && data.passes.length > 0) {
+      state.passes = data.passes;
+      state.bundleVersion = data.bundleVersion || new Date().toISOString();
+      rebuildPassStatusMap();
+      saveState();
+      setBundleReadyUI();
+    } else if (state.passes.length > 0) {
+      showStatus(bar, 'warn', `Purana data active (${state.passes.length} passes). Naya update nahi mila.`);
+      document.getElementById('scannerCard').classList.remove('hidden');
+    } else {
+      setBundleEmptyUI((data && data.error) || '0 passes mile.');
     }
-  } catch (e) {
-    if (!silent) showMsg(false, 'Sync error: ' + e.message);
+  } catch (err) {
+    if (state.passes.length > 0) {
+      showStatus(bar, 'warn', `Offline/Network issue. Purana data active (${state.passes.length} passes).`);
+      document.getElementById('scannerCard').classList.remove('hidden');
+    } else {
+      setBundleEmptyUI('Data load error: ' + err.message);
+    }
+  } finally {
+    isBusy = false;
+    drainWaitingTask();
   }
 }
 
-function toggleCam() {
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('btnModeIn').className = mode === 'IN' ? 'active-mode' : 'secondary';
+  document.getElementById('btnModeOut').className = mode === 'OUT' ? 'active-mode' : 'secondary';
+}
+
+function findMatches(query) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const exact = state.passes.filter(p => String(p.c).toLowerCase() === q.toLowerCase());
+  if (exact.length > 0) return exact;
+  if (/^\d{4}$/.test(q)) {
+    return state.passes.filter(p => String(p.l4 || p.c.slice(-4)) === q);
+  }
+  return state.passes.filter(p => String(p.c).toLowerCase().endsWith(q.toLowerCase()));
+}
+
+function handleManualVerify() {
+  const input = document.getElementById('codeInput');
+  const val = input.value.trim();
+  if (!val) {
+    showStatus(document.getElementById('scanFeedback'), 'err', 'Code ya last 4 digits daalein.');
+    return;
+  }
+  processCode(val, false);
+  input.value = '';
+}
+
+function processCode(rawCode, fromCamera) {
+  if (!Array.isArray(state.passes) || state.passes.length === 0) {
+    showStatus(document.getElementById('scanFeedback'), 'err', 'Pehle data download karein.');
+    return;
+  }
+
+  // Prevent accidental rapid camera double-fire within 2.5 seconds on same code
+  const dedupKey = `${currentMode}:${rawCode}`;
+  if (fromCamera && dedupKey === lastScannedKey && (Date.now() - lastScannedAt) < 2500) {
+    return;
+  }
+  lastScannedKey = dedupKey;
+  lastScannedAt = Date.now();
+
+  const matches = findMatches(rawCode);
+  const fb = document.getElementById('scanFeedback');
+  const ml = document.getElementById('matchList');
+
+  if (matches.length === 0) {
+    ml.classList.add('hidden');
+    showStatus(fb, 'err', `Match nahi mila: "${rawCode}" (${currentMode})`);
+    return;
+  }
+
+  const chosen = matches[0];
+  if (String(chosen.s || '').toUpperCase() === 'BLOCKED') {
+    showStatus(fb, 'err', `BLOCKED PASS: ${chosen.c} (${chosen.n || ''})`);
+    return;
+  }
+
+  const prevMode = (state.passStatusMap && state.passStatusMap[chosen.c]) || '';
+  let flag = 'OK';
+  if (currentMode === 'IN' && prevMode === 'IN') {
+    flag = 'DOUBLE_IN';
+  } else if (currentMode === 'OUT' && prevMode !== 'IN') {
+    flag = prevMode === 'OUT' ? 'DOUBLE_OUT' : 'OUT_WITHOUT_IN';
+  }
+
+  const logEntry = {
+    logId: `${state.eventId}_${state.gatemanId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    mode: currentMode,
+    code: rawCode,
+    matchedPass: chosen.c,
+    flag: flag,
+    clientTs: new Date().toISOString()
+  };
+
+  state.queue.push(logEntry);
+  state.passStatusMap = state.passStatusMap || {};
+  state.passStatusMap[chosen.c] = currentMode;
+  saveState();
+  renderWorkHeader();
+
+  if (flag === 'DOUBLE_IN') {
+    showStatus(fb, 'err', `ALERT: DOUBLE IN! ${chosen.c} (${chosen.n || 'Pass'}) pehle se IN tha — bina OUT hue bahar gaya!`);
+  } else if (flag === 'DOUBLE_OUT' || flag === 'OUT_WITHOUT_IN') {
+    showStatus(fb, 'warn', `ALERT: ${flag}! ${chosen.c} (${chosen.n || 'Pass'}) ka pichla status IN nahi tha.`);
+  } else {
+    showStatus(fb, 'ok', `${currentMode} OK: ${chosen.c} (${chosen.n || 'Pass'})`);
+  }
+
+  if (matches.length > 1) {
+    ml.classList.remove('hidden');
+    ml.innerHTML = `<strong>${matches.length} matches mile (pehla select hua):</strong><br>` +
+      matches.slice(0, 8).map(m => `• ${m.c} (${m.n || '-'}) [${state.passStatusMap[m.c] || 'NEW'}]`).join('<br>');
+  } else {
+    ml.classList.add('hidden');
+  }
+
+  if (state.queue.length >= MAX_QUEUE_LIMIT) {
+    pushQueueToServer('300-log limit');
+  }
+}
+
+async function toggleCamera() {
+  if (camRunning) {
+    await stopCamera();
+    return;
+  }
   if (!window.Html5Qrcode) {
-    showMsg(false, 'QR library load nahi hui');
+    showStatus(document.getElementById('scanFeedback'), 'err', 'QR scanner library load nahi hui.');
     return;
   }
-  if (qrScanner) {
-    qrScanner.stop().then(() => { qrScanner.clear(); qrScanner = null; }).catch(() => {});
-    return;
+  document.getElementById('reader-wrap').style.display = 'block';
+  html5QrCode = html5QrCode || new Html5Qrcode('reader');
+  try {
+    await html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 12, qrbox: { width: 280, height: 280 } },
+      (decodedText) => {
+        processCode(decodedText, true);
+      },
+      () => {}
+    );
+    camRunning = true;
+    document.getElementById('btnCamToggle').textContent = 'Camera Active';
+  } catch (err) {
+    document.getElementById('reader-wrap').style.display = 'none';
+    showStatus(document.getElementById('scanFeedback'), 'err', 'Camera error: ' + err.message);
   }
-  qrScanner = new Html5Qrcode('reader');
-  qrScanner.start(
-    { facingMode: 'environment' },
-    { fps: 10, qrbox: { width: 220, height: 220 } },
-    (decodedText) => { runScan(decodedText); },
-    () => {}
-  ).catch(err => showMsg(false, 'Camera error: ' + err));
 }
 
-function scanGallery(ev) {
-  const file = ev.target.files && ev.target.files[0];
+async function stopCamera() {
+  if (html5QrCode && camRunning) {
+    try { await html5QrCode.stop(); } catch (_) {}
+  }
+  camRunning = false;
+  document.getElementById('reader-wrap').style.display = 'none';
+  document.getElementById('btnCamToggle').textContent = 'Camera QR';
+}
+
+async function handleFileScan(event) {
+  const file = event.target.files && event.target.files[0];
   if (!file || !window.Html5Qrcode) return;
-  const temp = new Html5Qrcode('reader');
-  temp.scanFile(file, true)
-    .then(txt => { runScan(txt); temp.clear(); })
-    .catch(err => { showMsg(false, 'QR read nahi ho saka: ' + err); temp.clear(); });
-  ev.target.value = '';
-}
-
-function logoutGate() {
-  if (syncTimer) clearInterval(syncTimer);
-  localStorage.removeItem('GM_CFG');
-  document.getElementById('appBox').style.display = 'none';
-  document.getElementById('loginBox').style.display = 'block';
-}
-
-function showApp() {
-  document.getElementById('loginBox').style.display = 'none';
-  document.getElementById('appBox').style.display = 'block';
-  updateStats();
-  if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(() => syncNow(true), FIFTEEN_MIN_MS);
-}
-
-(function init() {
-  const cfg = getCfg();
-  if (cfg) {
-    document.getElementById('gasUrl').value = cfg.gasUrl || '';
-    document.getElementById('evId').value = cfg.evId || '';
-    document.getElementById('gateUser').value = cfg.gateUser || '';
-    showApp();
+  const tempScanner = html5QrCode || new Html5Qrcode('reader');
+  try {
+    const result = await tempScanner.scanFile(file, true);
+    processCode(result, false);
+  } catch (err) {
+    showStatus(document.getElementById('scanFeedback'), 'err', 'Image mein QR nahi mila.');
+  } finally {
+    event.target.value = '';
   }
-})();
+}
+
+function isNearPullWindow(nowDate, slot) {
+  const cfg = SLOT_CONFIG[slot] || SLOT_CONFIG[1];
+  const min = nowDate.getMinutes();
+  return Math.abs(min - cfg.pullMin) <= 2 || Math.abs(min - 60 - cfg.pullMin) <= 2;
+}
+
+async function pushQueueToServer(reason) {
+  if (!state.loggedIn || state.queue.length === 0) return;
+  if (isBusy) {
+    waitingTask = 'PUSH';
+    return;
+  }
+  isBusy = true;
+  const batch = state.queue.slice(0, 100);
+
+  try {
+    const res = await fetch(state.gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'syncLogs',
+        eventId: state.eventId,
+        gatemanId: state.gatemanId,
+        password: state.password,
+        logs: batch
+      })
+    });
+    const data = await res.json();
+    if (data && data.ok && Array.isArray(data.syncedIds)) {
+      const doneSet = new Set(data.syncedIds);
+      state.queue = state.queue.filter(item => !doneSet.has(item.logId));
+      state.lastPushAt = Date.now();
+      saveState();
+      renderWorkHeader();
+      const adminMsg = document.getElementById('adminMsg');
+      if (adminMsg) {
+        adminMsg.textContent = `Synced (${reason}): ${data.syncedIds.length} logs at ${new Date().toLocaleTimeString()}`;
+      }
+      // If more logs remain (e.g., 300 batch), queue next push cleanly
+      if (state.queue.length >= 100) {
+        waitingTask = 'PUSH';
+      }
+    }
+  } catch (_) {
+    // Keep logs in queue safely
+  } finally {
+    isBusy = false;
+    drainWaitingTask();
+  }
+}
+
+function schedulerTick() {
+  if (!state.loggedIn) return;
+  const now = new Date();
+  const ymdh = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
+  const minKey = `${ymdh}-${now.getMinutes()}`;
+  if (minKey === lastMinuteHandled) return;
+  lastMinuteHandled = minKey;
+
+  const cfg = SLOT_CONFIG[state.slot] || SLOT_CONFIG[1];
+  const minute = now.getMinutes();
+
+  // 1) Hourly Pull at slot pullMin
+  const pullKey = `${ymdh}-${cfg.pullMin}`;
+  if (minute === cfg.pullMin && state.lastPullKey !== pullKey) {
+    state.lastPullKey = pullKey;
+    saveState();
+    pullBundle(false);
+    return;
+  }
+
+  // 2) Push if 300 logs reached (and not right on pull window)
+  if (state.queue.length >= MAX_QUEUE_LIMIT && !isNearPullWindow(now, state.slot)) {
+    pushQueueToServer('300 logs limit');
+    return;
+  }
+
+  // 3) Scheduled 10-min slot push
+  if (state.queue.length > 0 && cfg.pushMins.includes(minute) && !isNearPullWindow(now, state.slot)) {
+    pushQueueToServer('slot schedule');
+  }
+}
+
+function toggleAdminPanel() {
+  document.getElementById('adminPanel').classList.toggle('hidden');
+}
+
+function manualPushWithAuth() {
+  const adminMsg = document.getElementById('adminMsg');
+  const enteredPass = prompt('Manual push ke liye Gateman Password daalein:');
+  if (!enteredPass || enteredPass !== state.password) {
+    adminMsg.textContent = 'Galat password. Manual push cancel.';
+    return;
+  }
+  const elapsed = Date.now() - (state.lastPushAt || 0);
+  if (state.queue.length < MAX_QUEUE_LIMIT && elapsed < MANUAL_COOLDOWN_MS) {
+    const minsLeft = Math.ceil((MANUAL_COOLDOWN_MS - elapsed) / 60000);
+    adminMsg.textContent = `15-min cooldown active. ${minsLeft} min baad try karein.`;
+    return;
+  }
+  pushQueueToServer('manual');
+}
+
+function forcePullNow() {
+  const enteredPass = prompt('Data update ke liye Gateman Password daalein:');
+  if (!enteredPass || enteredPass !== state.password) {
+    document.getElementById('adminMsg').textContent = 'Galat password. Pull cancel.';
+    return;
+  }
+  pullBundle(false);
+}
+
+function logout() {
+  stopCamera();
+  state.loggedIn = false;
+  state.password = '';
+  saveState();
+  location.reload();
+}
+
+window.addEventListener('DOMContentLoaded', initUI);
 </script>
 </body>
 </html>
