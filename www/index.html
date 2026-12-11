@@ -4,7 +4,184 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Gateman Offline</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">
+let audioCtxRef = null;
+let torchOnState = false;
+let mediaRecorderRef = null;
+let radioChunks = [];
+let radioNotes = [];
+let currentRadioAudio = null;
+
+function playAlertTone(kind) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audioCtxRef = audioCtxRef || new AudioCtx();
+    if (audioCtxRef.state === 'suspended') {
+      audioCtxRef.resume().catch(() => {});
+    }
+    const now = audioCtxRef.currentTime;
+    const osc = audioCtxRef.createOscillator();
+    const gain = audioCtxRef.createGain();
+    osc.type = kind === 'ok' ? 'sine' : 'sawtooth';
+    osc.frequency.setValueAtTime(kind === 'ok' ? 880 : 340, now);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'ok' ? 0.14 : 0.28));
+    osc.connect(gain);
+    gain.connect(audioCtxRef.destination);
+    osc.start(now);
+    osc.stop(now + (kind === 'ok' ? 0.15 : 0.30));
+  } catch (_) {}
+}
+
+function vibratePattern(pattern) {
+  try {
+    if (navigator && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch (_) {}
+}
+
+function renderInsideCount() {
+  const el = document.getElementById('lblInsideCount');
+  if (!el) return;
+  const map = (state && state.passStatusMap) || {};
+  let inside = 0;
+  Object.keys(map).forEach((k) => {
+    if (String(map[k]).toUpperCase() === 'IN') inside += 1;
+  });
+  el.textContent = String(inside);
+}
+
+async function toggleTorch() {
+  const stEl = document.getElementById('radioStatus');
+  try {
+    if (!html5QrCode || !camRunning) {
+      if (stEl) stEl.textContent = 'Pehle Camera chalu karein';
+      return;
+    }
+    torchOnState = !torchOnState;
+    if (typeof html5QrCode.applyVideoConstraints === 'function') {
+      await html5QrCode.applyVideoConstraints({ advanced: [{ torch: torchOnState }] });
+    }
+    const btn = document.getElementById('btnTorchToggle');
+    if (btn) btn.textContent = torchOnState ? 'Torch OFF' : 'Torch On/Off';
+  } catch (_) {
+    torchOnState = false;
+    if (stEl) stEl.textContent = 'Is camera mein torch support nahi';
+  }
+}
+
+function updateRetryFailedButton() {
+  const btn = document.getElementById('btnRetryFailed');
+  if (!btn) return;
+  const cnt = (state && Array.isArray(state.failedScanIds)) ? state.failedScanIds.length : 0;
+  if (cnt > 0) {
+    btn.classList.remove('hidden');
+    btn.textContent = `Retry Failed (${cnt})`;
+  } else {
+    btn.classList.add('hidden');
+  }
+}
+
+async function retryFailedQueue() {
+  if (!Array.isArray(state.failedScanIds) || state.failedScanIds.length === 0) return;
+  const failedSet = new Set(state.failedScanIds);
+  const failedItems = (state.queue || []).filter(q => failedSet.has(q.clientScanId));
+  const restItems = (state.queue || []).filter(q => !failedSet.has(q.clientScanId));
+  state.queue = failedItems.concat(restItems);
+  state.failedScanIds = [];
+  saveState();
+  renderWorkHeader();
+  updateRetryFailedButton();
+  await pushQueueToServer('retry-failed');
+}
+
+async function toggleRadioRecord() {
+  const stEl = document.getElementById('radioStatus');
+  const btn = document.getElementById('btnPttRecord');
+  try {
+    if (mediaRecorderRef && mediaRecorderRef.state === 'recording') {
+      mediaRecorderRef.stop();
+      if (btn) btn.textContent = 'PTT Bolkar Record';
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (stEl) stEl.textContent = 'Mic support nahi mila';
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    radioChunks = [];
+    mediaRecorderRef = new MediaRecorder(stream);
+    mediaRecorderRef.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) radioChunks.push(e.data);
+    };
+    mediaRecorderRef.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(radioChunks, { type: mediaRecorderRef.mimeType || 'audio/webm' });
+      const url = URL.createObjectURL(blob);
+      const note = {
+        id: 'RAD_' + Date.now(),
+        by: (state && state.username) || 'Gateman',
+        at: new Date().toLocaleTimeString(),
+        url: url
+      };
+      radioNotes.unshift(note);
+      radioNotes = radioNotes.slice(0, 10);
+      if (stEl) stEl.textContent = `Voice save: ${note.by} (${note.at})`;
+      renderRadioList();
+    };
+    mediaRecorderRef.start();
+    if (btn) btn.textContent = 'Rokne ke liye Dabaye (Stop)';
+    if (stEl) stEl.textContent = 'Recording chal rahi hai...';
+  } catch (err) {
+    if (stEl) stEl.textContent = 'Mic error: ' + (err && err.message ? err.message : 'permission');
+  }
+}
+
+function playLatestRadio() {
+  const stEl = document.getElementById('radioStatus');
+  if (!radioNotes.length) {
+    if (stEl) stEl.textContent = 'Koi voice note nahi mila';
+    return;
+  }
+  playRadioByIndex(0);
+}
+
+function playRadioByIndex(idx) {
+  const stEl = document.getElementById('radioStatus');
+  const item = radioNotes[idx];
+  if (!item || !item.url) return;
+  try {
+    if (currentRadioAudio) {
+      currentRadioAudio.pause();
+    }
+    currentRadioAudio = new Audio(item.url);
+    currentRadioAudio.play().catch(() => {});
+    if (stEl) stEl.textContent = `Sun rahe hain: ${item.by} (${item.at})`;
+  } catch (_) {}
+}
+
+function renderRadioList() {
+  const box = document.getElementById('radioList');
+  if (!box) return;
+  if (!radioNotes.length) {
+    box.textContent = '';
+    return;
+  }
+  box.innerHTML = radioNotes.slice(0, 3).map((n, idx) =>
+    `<span style="margin-right:8px;"><button class="secondary" style="padding:4px 8px;font-size:12px;" onclick="playRadioByIndex(${idx})">▶ ${n.by} (${n.at})</button></span>`
+  ).join('');
+}
+
+const _origRenderWorkHeader = renderWorkHeader;
+renderWorkHeader = function() {
+  _origRenderWorkHeader();
+  renderInsideCount();
+  updateRetryFailedButton();
+};
+
+</script>
   <style>
     :root {
       --bg: #0b1120; --card: #111827; --card2: #1e293b; --text: #f8fafc;
@@ -87,11 +264,24 @@
       </div>
 
       <div id="reader-wrap">
-        <div id="reader"></div>
-        <div style="padding: 8px;">
-          <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
+          <div id="reader"></div>
+          <div class="row" style="padding: 8px; gap: 8px;">
+            <button id="btnTorchToggle" class="secondary" onclick="toggleTorch()">Torch On/Off</button>
+            <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
+          </div>
         </div>
-      </div>
+        <div class="card" style="margin-top: 10px;">
+          <div class="row" style="justify-content: space-between; align-items: center;">
+            <strong>Inside Count: <span id="lblInsideCount">0</span></strong>
+            <span id="radioStatus" class="small">Radio Ready</span>
+          </div>
+          <div class="row" style="margin-top: 8px; gap: 8px;">
+            <button id="btnPttRecord" onclick="toggleRadioRecord()">PTT Bolkar Record</button>
+            <button id="btnPttPlay" class="secondary" onclick="playLatestRadio()">Aakhri Voice Sunen</button>
+            <button id="btnRetryFailed" class="secondary hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
+          </div>
+          <div id="radioList" class="small" style="margin-top: 6px;"></div>
+        </div>
 
       <label for="fileInput">Gallery QR Image</label>
       <input id="fileInput" type="file" accept="image/*" onchange="handleFileScan(event)" />
@@ -429,7 +619,7 @@ function processCode(rawCode, fromCamera) {
   }
   if (fromCamera) {
     const k = `${currentMode}:${rawCode}`;
-    if (k === lastScanKey && (Date.now() - lastScanAt) < 2500) return;
+    if (k === lastScanKey && (Date.now() - lastScanAt) < 2800) return;
     lastScanKey = k;
     lastScanAt = Date.now();
   }
@@ -481,13 +671,25 @@ function processCode(rawCode, fromCamera) {
   renderWorkHeader();
   ml.classList.add('hidden');
 
-  if (flag === 'DOUBLE_IN') {
-    showStatus(fb, 'err', `DOUBLE IN ALERT! ${chosen.fullName || codeKey} (${codeKey}) pehle se IN tha!`);
-  } else if (flag === 'DOUBLE_OUT' || flag === 'OUT_WITHOUT_IN') {
-    showStatus(fb, 'warn', `${flag}: ${chosen.fullName || codeKey} (${codeKey}) ka pichla status IN nahi tha.`);
-  } else {
-    showStatus(fb, 'ok', `${currentMode} OK: ${chosen.fullName || codeKey} (${codeKey})`);
-  }
+  const personLabel = chosen.fullName || codeKey;
+      if (flag === 'DOUBLE_IN') {
+        playAlertTone('warn');
+        vibratePattern([180, 80, 180]);
+        showStatus(fb, 'err', `DOUBLE_IN: ${personLabel} Bhai pahle se andar hai bata rhe h`);
+      } else if (flag === 'DOUBLE_OUT') {
+        playAlertTone('warn');
+        vibratePattern([180, 80, 180]);
+        showStatus(fb, 'warn', `DOUBLE_OUT: ${personLabel} Bhai pahle se bahar hai bata rhe h`);
+      } else if (flag === 'OUT_WITHOUT_IN') {
+        playAlertTone('warn');
+        vibratePattern([160, 70, 160]);
+        showStatus(fb, 'warn', `OUT_WITHOUT_IN: ${personLabel} Bhai pahle se bahar hai bata rhe h`);
+      } else {
+        playAlertTone('ok');
+        vibratePattern([90]);
+        showStatus(fb, 'ok', `${currentMode} OK: ${personLabel} (${codeKey})`);
+      }
+      renderInsideCount();
 
   if (state.queue.length >= MAX_QUEUE_LIMIT) {
     pushQueueToServer('300-log limit');
@@ -556,28 +758,43 @@ async function pushQueueToServer(reason) {
 
   try {
     await ensureValidToken();
-    for (let i = 0; i < batch.length; i++) {
-      const item = batch[i];
-      const res = await fetch(state.gasUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'scan',
-          token: state.token,
-          scanPayload: {
-            query: item.query,
-            mode: item.mode,
-            clientScanId: item.clientScanId
+    const totalSyncCount = batch.length;
+      const failedIds = [];
+      const fbSync = document.getElementById('scanFeedback');
+      const adminMsgSync = document.getElementById('adminMsg');
+      for (let i = 0; i < totalSyncCount; i++) {
+        const item = batch[i];
+        const progText = `Syncing ${i + 1} / ${totalSyncCount}...`;
+        if (adminMsgSync) adminMsgSync.textContent = progText;
+        if (fbSync) showStatus(fbSync, 'warn', progText);
+        try {
+          const res = await fetch(state.gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'scan',
+              token: state.token,
+              scanPayload: {
+                query: item.query,
+                mode: item.mode,
+                clientScanId: item.clientScanId
+              }
+            })
+          });
+          const d = await res.json();
+          if (d && (d.success || d.sound === 'DUPLICATE')) {
+            syncedIds.push(item.clientScanId);
+          } else {
+            failedIds.push(item.clientScanId);
           }
-        })
-      });
-      const d = await res.json();
-      if (d && (d.success || d.sound === 'DUPLICATE')) {
-        syncedIds.push(item.clientScanId);
-      } else {
-        break;
+        } catch (_) {
+          failedIds.push(item.clientScanId);
+        }
+        const doneProg = `Syncing ${i + 1} / ${totalSyncCount} (OK: ${syncedIds.length}, Fail: ${failedIds.length})`;
+        if (adminMsgSync) adminMsgSync.textContent = doneProg;
       }
-    }
+      state.failedScanIds = failedIds;
+      updateRetryFailedButton();
 
     if (syncedIds.length > 0) {
       const done = new Set(syncedIds);
