@@ -429,115 +429,97 @@ renderWorkHeader = function() {
             <button class="secondary" style="padding:4px 9px;" onclick="toggleSideMenu(false)">✕</button>
           </div>
           <div class="small" style="margin-bottom:12px;">Operator: <strong id="drawerUser">-</strong></div>
-          <div class="card" style="padding:10px;margin-bottom:12px;border-left:4px solid #2563eb;">
-            <div class="row" style="justify-content:space-between;align-items:center;">
-              <strong>PTT Radio Voice</strong>
-              <span id="radioStatus" class="small">Ready</span>
+        <div class="row" style="flex-direction:column;gap:8px;">
+          <button class="secondary" onclick="toggleSideMenu(false);forcePullNow();">Pull Latest Passes</button>
+          <button class="secondary" onclick="toggleSideMenu(false);uploadDataNow();">Upload / Push Data</button>
+          <label class="secondary" style="display:block;text-align:center;padding:8px;border-radius:8px;cursor:pointer;">
+            Upload Voice Note
+            <input id="voiceUploadInput" type="file" accept="audio/*" style="display:none;" onchange="handleVoiceNoteUpload(event)" />
+          </label>
+          <button class="secondary" onclick="toggleSideMenu(false);toggleAdminPanel();">Internal / Sync Controls</button>
+          <button class="danger" onclick="toggleSideMenu(false);logout();">Logout</button>
+        </div>
+      </aside>
+
+      <div class="gm-pro-tabs">
+        <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out</button>
+        <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard</button>
+        <button id="tabBtnPass" class="secondary" onclick="switchMainTab('pass')">3. Pass + Auto IN</button>
+      </div>
+
+      <div class="gm-pro-grid">
+        <div style="min-width:0;">
+          <div id="scannerCard" class="card">
+            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <div class="gm-pill-wrap">
+                <button id="btnModeIn" class="gm-pill" onclick="setMode('IN')">IN</button>
+                <button id="btnModeOut" class="gm-pill secondary" onclick="setMode('OUT')">OUT</button>
+              </div>
+              <button class="secondary" onclick="toggleTorch()">Torch On/Off</button>
             </div>
+
+            <div class="row" style="gap:8px;">
+              <input id="codeInput" type="text" placeholder="Pass ID / 4-Digit Code / Name" onkeydown="if(event.key==='Enter')handleManualVerify()" />
+              <button onclick="handleManualVerify()">Verify</button>
+              <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">Camera QR</button>
+            </div>
+
+            <div id="reader-wrap">
+              <div id="reader"></div>
+              <div class="row" style="padding:8px;gap:8px;">
+                <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
+              </div>
+            </div>
+
+            <div id="scanFeedback" class="status-box st-warn" style="margin-top:10px;">Ready to scan.</div>
+            <div id="matchList" class="match-box hidden"></div>
+          </div>
+
+          <div id="tabDashCard" class="card hidden">
+            <h3 style="margin-top:0;">Gate Dashboard</h3>
+            <div class="row" style="gap:16px;margin:8px 0;">
+              <div><strong>Inside Count:</strong> <span id="lblInsideCount">0</span></div>
+              <div><strong>Pending Queue:</strong> <span id="lblDashQueue">0</span></div>
+            </div>
+            <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
+            <div class="row" style="margin-top:10px;gap:8px;">
+              <button onclick="forcePullNow()">Pull Latest Passes</button>
+              <button class="secondary" onclick="manualPushWithAuth()">Manual Push (15m Rule)</button>
+              <button id="btnRetryFailed" class="secondary hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
+            </div>
+            <div id="adminMsg" class="small" style="margin-top:8px;"></div>
+            <div id="adminPanel" class="admin-panel hidden"></div>
+          </div>
+
+          <div id="tabPassCard" class="card hidden">
+            <h3 style="margin-top:0;">Naya Pass Banayein + Auto IN</h3>
+            <div class="row" style="gap:8px;margin-bottom:8px;">
+              <input id="newPassName" type="text" placeholder="Naam (zaroori)" />
+              <input id="newPassCode" type="text" placeholder="4-digit ya Pass Code (optional)" />
+            </div>
+            <div class="row" style="gap:8px;margin-bottom:8px;">
+              <input id="newPassPhone" type="text" placeholder="Mobile / Group (optional)" />
+              <button onclick="createPassAndAutoIn()">Pass Banayein &amp; Auto IN</button>
+            </div>
+            <div id="createPassMsg" class="status-box st-warn">Pass banate hi automatic IN entry darj hogi.</div>
+          </div>
+        </div>
+
+        <aside class="card" style="padding:10px;border-left:4px solid #2563eb;">
+          <button id="btnSideRadioToggle" class="secondary" style="width:100%;" onclick="toggleSideRadioList()">
+            🎙 Radio (<span id="radioSideStatus">Ready</span>)
+          </button>
+          <div id="sideRadioDrawerList" class="small hidden" style="margin-top:8px;">
+            <div id="radioList"></div>
             <div class="row" style="margin-top:8px;gap:6px;">
               <button id="btnPttRecord" onclick="toggleRadioRecord()">Record</button>
               <button id="btnPttPlay" class="secondary" onclick="playLatestRadio()">Play</button>
             </div>
-            <div id="radioList" class="small" style="margin-top:8px;"></div>
-          </div>
-          <div class="row" style="flex-direction:column;gap:8px;">
-            <button class="secondary" onclick="toggleSideMenu(false);forcePullNow();">Pull Latest Passes</button>
-            <button class="secondary" onclick="toggleSideMenu(false);toggleAdminPanel();">Internal / Sync Controls</button>
-            <button class="danger" onclick="toggleSideMenu(false);logout();">Logout</button>
           </div>
         </aside>
-
-        <div class="gm-pro-tabs">
-          <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out</button>
-          <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard</button>
-          <button id="tabBtnPass" class="secondary" onclick="switchMainTab('pass')">3. Pass + Auto IN</button>
-        </div>
-
-        <div class="gm-pro-grid">
-          <div style="min-width:0;">
-
-            <div id="scannerCard" class="card">
-              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <div class="gm-pill-wrap">
-                  <button id="btnModeIn" class="gm-pill" onclick="setMode('IN')">IN</button>
-                  <button id="btnModeOut" class="gm-pill secondary" onclick="setMode('OUT')">OUT</button>
-                </div>
-                <button class="secondary" onclick="toggleTorch()">Torch On/Off</button>
-              </div>
-
-              <div class="row" style="gap:8px;">
-                <input id="codeInput" type="text" placeholder="Pass ID / 4-Digit Code / Name" onkeydown="if(event.key==='Enter')handleManualVerify()" />
-                <button onclick="handleManualVerify()">Verify</button>
-                <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">Camera QR</button>
-              </div>
-
-              <div id="reader-wrap">
-                <div id="reader"></div>
-                <div class="row" style="padding:8px;gap:8px;">
-                  <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
-                </div>
-              </div>
-
-              <label for="fileInput" style="margin-top:8px;display:block;">Gallery QR Image</label>
-              <input id="fileInput" type="file" accept="image/*" onchange="handleFileScan(event)" />
-
-              <div class="gm-radio-pill">
-                <span class="small">🎙 <strong>PTT Radio Voice</strong> (<span id="radioSideStatus">Ready</span>)</span>
-                <div class="row" style="gap:6px;">
-                  <button class="secondary" style="padding:5px 10px;" onclick="toggleSideMenu(true)">PTT</button>
-                  <button class="secondary" style="padding:5px 10px;" onclick="playLatestRadio()">▶</button>
-                </div>
-              </div>
-
-              <div id="scanFeedback" class="status-box st-warn" style="margin-top:10px;">Ready to scan.</div>
-              <div id="matchList" class="match-box hidden"></div>
-            </div>
-
-            <div id="tabDashCard" class="card hidden">
-              <h3 style="margin-top:0;">Gate Dashboard</h3>
-              <div class="row" style="gap:16px;margin:8px 0;">
-                <div><strong>Inside Count:</strong> <span id="lblInsideCount">0</span></div>
-                <div><strong>Pending Queue:</strong> <span id="lblDashQueue">0</span></div>
-              </div>
-              <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
-              <div class="row" style="margin-top:10px;gap:8px;">
-                <button onclick="forcePullNow()">Pull Latest Passes</button>
-                <button class="secondary" onclick="manualPushWithAuth()">Manual Push (15m Rule)</button>
-                <button id="btnRetryFailed" class="secondary hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
-              </div>
-              <div id="adminMsg" class="small" style="margin-top:8px;"></div>
-              <div id="adminPanel" class="admin-panel hidden"></div>
-            </div>
-
-            <div id="tabPassCard" class="card hidden">
-              <h3 style="margin-top:0;">Naya Pass Banayein + Auto IN</h3>
-              <div class="row" style="gap:8px;margin-bottom:8px;">
-                <input id="newPassName" type="text" placeholder="Naam (zaroori)" />
-                <input id="newPassCode" type="text" placeholder="4-digit ya Pass Code (optional)" />
-              </div>
-              <div class="row" style="gap:8px;margin-bottom:8px;">
-                <input id="newPassPhone" type="text" placeholder="Mobile / Group (optional)" />
-                <button onclick="createPassAndAutoIn()">Pass Banayein &amp; Auto IN</button>
-              </div>
-              <div id="createPassMsg" class="status-box st-warn">Pass banate hi automatic IN entry darj hogi.</div>
-            </div>
-
-          </div>
-
-          <aside class="card" style="border-left:4px solid #2563eb;">
-            <div class="row" style="justify-content:space-between;align-items:center;">
-              <strong>Side Radio</strong>
-              <span id="radioSideBadge" class="small">Ready</span>
-            </div>
-            <div class="small" style="margin:6px 0 10px;">Voice message aur menu ke liye side panel.</div>
-            <div class="row" style="gap:6px;">
-              <button onclick="toggleSideMenu(true)">Open Menu / PTT</button>
-              <button class="secondary" onclick="playLatestRadio()">Sunen</button>
-            </div>
-          </aside>
-        </div>
       </div>
-</div>
+    </div>
+  </div>
 
 <script>
 const STORAGE_KEY = 'gateman_di_v3_state';
@@ -1109,8 +1091,53 @@ function forcePullNow() {
   pullBundle(false);
 }
 
-function logout() {
+function toggleSideRadioList() {
+  const el = document.getElementById('sideRadioDrawerList');
+  if (el) el.classList.toggle('hidden');
+}
+
+async function uploadDataNow() {
+  if (!state.queue || state.queue.length === 0) {
+    const fb = document.getElementById('scanFeedback');
+    if (fb) showStatus(fb, 'ok', 'Upload karne ke liye koi pending data nahi hai.');
+    return true;
+  }
+  await pushQueueToServer('menu-upload');
+  return !state.queue || state.queue.length === 0;
+}
+
+function handleVoiceNoteUpload(event) {
+  const file = event && event.target && event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function() {
+    state.radioNotes = state.radioNotes || [];
+    state.radioNotes.unshift({
+      id: 'vn_' + Date.now(),
+      title: file.name,
+      audioUrl: reader.result,
+      createdAt: new Date().toLocaleTimeString()
+    });
+    if (typeof saveState === 'function') saveState();
+    if (typeof renderRadioList === 'function') renderRadioList();
+    const listEl = document.getElementById('sideRadioDrawerList');
+    if (listEl) listEl.classList.remove('hidden');
+  };
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+async function logout() {
   stopCamera();
+  if (state.queue && state.queue.length > 0) {
+    const ok = confirm('Logout karne se pehle pending data upload karna zaroori hai. Kya abhi data upload karein?');
+    if (!ok) return;
+    await pushQueueToServer('pre-logout');
+    if (state.queue && state.queue.length > 0) {
+      alert('Data upload poora nahi ho paya. Kripya internet check karke dobara koshish karein.');
+      return;
+    }
+  }
   state.loggedIn = false;
   state.password = '';
   state.token = '';
