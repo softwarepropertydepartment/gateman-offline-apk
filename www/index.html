@@ -8,9 +8,100 @@
 let audioCtxRef = null;
 let torchOnState = false;
 let mediaRecorderRef = null;
+let micStreamRef = null;
 let radioChunks = [];
 let radioNotes = [];
 let currentRadioAudio = null;
+
+function toggleSideMenu(open) {
+  const drawer = document.getElementById('sideMenuDrawer');
+  const backdrop = document.getElementById('sideMenuBackdrop');
+  const uEl = document.getElementById('drawerUser');
+  if (uEl && state) uEl.textContent = `${state.username || '-'} (${state.eventId || '-'})`;
+  if (drawer) drawer.classList.toggle('hidden', !open);
+  if (backdrop) backdrop.classList.toggle('hidden', !open);
+}
+
+function speakAlert(text) {
+  try {
+    if (!('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'hi-IN';
+    utter.rate = 1.05;
+    window.speechSynthesis.speak(utter);
+  } catch (_) {}
+}
+
+function switchMainTab(tab) {
+  const cEntry = document.getElementById('scannerCard');
+  const cDash = document.getElementById('tabDashCard');
+  const cPass = document.getElementById('tabPassCard');
+  const bEntry = document.getElementById('tabBtnEntry');
+  const bDash = document.getElementById('tabBtnDash');
+  const bPass = document.getElementById('tabBtnPass');
+  if (cEntry) cEntry.classList.toggle('hidden', tab !== 'entry');
+  if (cDash) cDash.classList.toggle('hidden', tab !== 'dash');
+  if (cPass) cPass.classList.toggle('hidden', tab !== 'pass');
+  if (bEntry) bEntry.classList.toggle('secondary', tab !== 'entry');
+  if (bDash) bDash.classList.toggle('secondary', tab !== 'dash');
+  if (bPass) bPass.classList.toggle('secondary', tab !== 'pass');
+  renderInsideCount();
+  updateRetryFailedButton();
+}
+
+function createPassAndAutoIn() {
+  const nameEl = document.getElementById('newPassName');
+  const codeEl = document.getElementById('newPassCode');
+  const phoneEl = document.getElementById('newPassPhone');
+  const msgEl = document.getElementById('createPassMsg');
+  const fullName = ((nameEl && nameEl.value) || '').trim();
+  if (!fullName) {
+    if (msgEl) showStatus(msgEl, 'err', 'Pehle naam likhein.');
+    return;
+  }
+  const rawCustom = ((codeEl && codeEl.value) || '').trim();
+  const shortCode = rawCustom || String(Math.floor(1000 + Math.random() * 9000));
+  const passId = 'P_' + Date.now().toString(36).toUpperCase();
+  const phone = ((phoneEl && phoneEl.value) || '').trim();
+
+  state.passes = Array.isArray(state.passes) ? state.passes : [];
+  state.passes.unshift({
+    passId: passId,
+    shortCode: shortCode,
+    fullName: fullName,
+    mobile: phone,
+    approvalStatus: 'APPROVED',
+    gateStatus: 'IN'
+  });
+
+  state.passStatusMap = state.passStatusMap || {};
+  state.passStatusMap[shortCode] = 'IN';
+
+  const clientScanId = 'APK_NEW_IN_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  state.queue = Array.isArray(state.queue) ? state.queue : [];
+  state.queue.push({
+    clientScanId: clientScanId,
+    query: shortCode,
+    matchedCode: shortCode,
+    mode: 'IN',
+    flag: 'NEW_PASS_AUTO_IN',
+    clientTs: new Date().toISOString()
+  });
+
+  saveState();
+  renderWorkHeader();
+  renderInsideCount();
+  playAlertTone('ok');
+  vibratePattern([90]);
+
+  if (nameEl) nameEl.value = '';
+  if (codeEl) codeEl.value = '';
+  if (phoneEl) phoneEl.value = '';
+  if (msgEl) showStatus(msgEl, 'ok', `Pass bana (${shortCode}) aur Auto IN darj: ${fullName}`);
+  const fb = document.getElementById('scanFeedback');
+  if (fb) showStatus(fb, 'ok', `IN OK (Auto): ${fullName} (${shortCode})`);
+}
 
 function playAlertTone(kind) {
   try {
@@ -25,12 +116,12 @@ function playAlertTone(kind) {
     const gain = audioCtxRef.createGain();
     osc.type = kind === 'ok' ? 'sine' : 'sawtooth';
     osc.frequency.setValueAtTime(kind === 'ok' ? 880 : 340, now);
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'ok' ? 0.14 : 0.28));
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'ok' ? 0.14 : 0.30));
     osc.connect(gain);
     gain.connect(audioCtxRef.destination);
     osc.start(now);
-    osc.stop(now + (kind === 'ok' ? 0.15 : 0.30));
+    osc.stop(now + (kind === 'ok' ? 0.15 : 0.32));
   } catch (_) {}
 }
 
@@ -44,17 +135,22 @@ function vibratePattern(pattern) {
 
 function renderInsideCount() {
   const el = document.getElementById('lblInsideCount');
-  if (!el) return;
+  const topEl = document.getElementById('lblInsideTop');
+  const qDash = document.getElementById('lblDashQueue');
+  if (qDash && state && Array.isArray(state.queue)) {
+    qDash.textContent = String(state.queue.length);
+  }
   const map = (state && state.passStatusMap) || {};
   let inside = 0;
   Object.keys(map).forEach((k) => {
     if (String(map[k]).toUpperCase() === 'IN') inside += 1;
   });
-  el.textContent = String(inside);
+  if (el) el.textContent = String(inside);
+  if (topEl) topEl.textContent = String(inside);
 }
 
 async function toggleTorch() {
-  const stEl = document.getElementById('radioStatus');
+  const stEl = document.getElementById('radioSideStatus');
   try {
     if (!html5QrCode || !camRunning) {
       if (stEl) stEl.textContent = 'Pehle Camera chalu karein';
@@ -64,11 +160,10 @@ async function toggleTorch() {
     if (typeof html5QrCode.applyVideoConstraints === 'function') {
       await html5QrCode.applyVideoConstraints({ advanced: [{ torch: torchOnState }] });
     }
-    const btn = document.getElementById('btnTorchToggle');
-    if (btn) btn.textContent = torchOnState ? 'Torch OFF' : 'Torch On/Off';
+    if (stEl) stEl.textContent = torchOnState ? 'Torch ON' : 'Torch OFF';
   } catch (_) {
     torchOnState = false;
-    if (stEl) stEl.textContent = 'Is camera mein torch support nahi';
+    if (stEl) stEl.textContent = 'Torch support nahi';
   }
 }
 
@@ -97,28 +192,64 @@ async function retryFailedQueue() {
   await pushQueueToServer('retry-failed');
 }
 
+function pickAudioMimeType() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/3gpp'];
+  for (let i = 0; i < types.length; i++) {
+    if (MediaRecorder.isTypeSupported(types[i])) return types[i];
+  }
+  return '';
+}
+
 async function toggleRadioRecord() {
   const stEl = document.getElementById('radioStatus');
+  const sideSt = document.getElementById('radioSideStatus');
+  const badgeSt = document.getElementById('radioSideBadge');
   const btn = document.getElementById('btnPttRecord');
+  const setSt = (msg) => {
+    if (stEl) stEl.textContent = msg;
+    if (sideSt) sideSt.textContent = msg;
+    if (badgeSt) badgeSt.textContent = msg;
+  };
   try {
     if (mediaRecorderRef && mediaRecorderRef.state === 'recording') {
+      setSt('Saving...');
       mediaRecorderRef.stop();
-      if (btn) btn.textContent = 'PTT Bolkar Record';
+      if (btn) btn.textContent = 'Record';
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (stEl) stEl.textContent = 'Mic support nahi mila';
+      setSt('Mic API unavailable');
       return;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    setSt('Requesting mic...');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true }
+    });
+    micStreamRef = stream;
     radioChunks = [];
-    mediaRecorderRef = new MediaRecorder(stream);
+    const chosenMime = pickAudioMimeType();
+    mediaRecorderRef = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+
     mediaRecorderRef.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) radioChunks.push(e.data);
     };
+
     mediaRecorderRef.onstop = () => {
-      stream.getTracks().forEach(t => t.stop());
-      const blob = new Blob(radioChunks, { type: mediaRecorderRef.mimeType || 'audio/webm' });
+      try {
+        if (micStreamRef) {
+          micStreamRef.getTracks().forEach(t => t.stop());
+          micStreamRef = null;
+        }
+      } catch (_) {}
+      const mimeType = (mediaRecorderRef && mediaRecorderRef.mimeType) || chosenMime || 'audio/webm';
+      const blob = new Blob(radioChunks, { type: mimeType });
+      if (!blob || blob.size === 0) {
+        setSt('Empty audio');
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const note = {
         id: 'RAD_' + Date.now(),
@@ -128,21 +259,33 @@ async function toggleRadioRecord() {
       };
       radioNotes.unshift(note);
       radioNotes = radioNotes.slice(0, 10);
-      if (stEl) stEl.textContent = `Voice save: ${note.by} (${note.at})`;
+      setSt(`Saved (${note.at})`);
       renderRadioList();
     };
-    mediaRecorderRef.start();
-    if (btn) btn.textContent = 'Rokne ke liye Dabaye (Stop)';
-    if (stEl) stEl.textContent = 'Recording chal rahi hai...';
+
+    mediaRecorderRef.start(250);
+    if (btn) btn.textContent = 'Stop';
+    setSt('Recording...');
   } catch (err) {
-    if (stEl) stEl.textContent = 'Mic error: ' + (err && err.message ? err.message : 'permission');
+    try {
+      if (micStreamRef) {
+        micStreamRef.getTracks().forEach(t => t.stop());
+        micStreamRef = null;
+      }
+    } catch (_) {}
+    if (btn) btn.textContent = 'Record';
+    const errName = (err && err.name) ? err.name : 'MicError';
+    const errMsg = (err && err.message) ? err.message : 'Denied';
+    setSt(`${errName}: ${errMsg}`);
   }
 }
 
 function playLatestRadio() {
   const stEl = document.getElementById('radioStatus');
+  const sideSt = document.getElementById('radioSideStatus');
   if (!radioNotes.length) {
-    if (stEl) stEl.textContent = 'Koi voice note nahi mila';
+    if (stEl) stEl.textContent = 'No voice';
+    if (sideSt) sideSt.textContent = 'No voice';
     return;
   }
   playRadioByIndex(0);
@@ -150,15 +293,23 @@ function playLatestRadio() {
 
 function playRadioByIndex(idx) {
   const stEl = document.getElementById('radioStatus');
+  const sideSt = document.getElementById('radioSideStatus');
   const item = radioNotes[idx];
   if (!item || !item.url) return;
   try {
     if (currentRadioAudio) {
       currentRadioAudio.pause();
+      currentRadioAudio.currentTime = 0;
     }
-    currentRadioAudio = new Audio(item.url);
-    currentRadioAudio.play().catch(() => {});
-    if (stEl) stEl.textContent = `Sun rahe hain: ${item.by} (${item.at})`;
+    const audio = new Audio();
+    audio.src = item.url;
+    audio.volume = 1.0;
+    audio.load();
+    currentRadioAudio = audio;
+    audio.play().catch(() => {});
+    const msg = `Playing ${item.at}`;
+    if (stEl) stEl.textContent = msg;
+    if (sideSt) sideSt.textContent = msg;
   } catch (_) {}
 }
 
@@ -169,8 +320,8 @@ function renderRadioList() {
     box.textContent = '';
     return;
   }
-  box.innerHTML = radioNotes.slice(0, 3).map((n, idx) =>
-    `<span style="margin-right:8px;"><button class="secondary" style="padding:4px 8px;font-size:12px;" onclick="playRadioByIndex(${idx})">▶ ${n.by} (${n.at})</button></span>`
+  box.innerHTML = radioNotes.slice(0, 4).map((n, idx) =>
+    `<span style="display:inline-block;margin:2px 6px 2px 0;"><button class="secondary" style="padding:4px 8px;font-size:12px;" onclick="playRadioByIndex(${idx})">▶ ${n.by} (${n.at})</button></span>`
   ).join('');
 }
 
@@ -249,62 +400,143 @@ renderWorkHeader = function() {
       <div class="small" id="scheduleInfo"></div>
     </div>
 
-    <div id="scannerCard" class="card hidden">
-      <div class="row">
-        <button id="btnModeIn" class="active-mode" onclick="setMode('IN')">Mode: IN</button>
-        <button id="btnModeOut" class="secondary" onclick="setMode('OUT')">Mode: OUT</button>
-      </div>
+    <style>
+          .gm-pro-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-radius:14px;background:#1e293b;color:#fff;margin-bottom:10px}
+          .gm-pro-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+          .gm-pro-grid{display:grid;grid-template-columns:minmax(0,1fr) 235px;gap:12px;align-items:start}
+          @media (max-width:780px){.gm-pro-grid{grid-template-columns:1fr}}
+          .gm-pill-wrap{display:inline-flex;background:#e2e8f0;padding:4px;border-radius:999px;gap:4px}
+          .gm-pill{border-radius:999px;padding:7px 18px;font-weight:700}
+          .gm-radio-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:999px;padding:8px 12px;margin-top:10px}
+          .gm-drawer-bg{position:fixed;inset:0;background:rgba(15,23,42,0.5);z-index:990}
+          .gm-drawer-panel{position:fixed;top:0;left:0;bottom:0;width:280px;max-width:85vw;background:#fff;z-index:999;padding:16px;box-shadow:6px 0 24px rgba(0,0,0,0.22);overflow-y:auto}
+        </style>
 
-      <label for="codeInput">Pass / Short Code / 4-Digit ID / Mobile</label>
-      <input id="codeInput" type="text" placeholder="A920, 4-digit ID, ya mobile number" onkeydown="if(event.key==='Enter') handleManualVerify()" />
-
-      <div class="row" style="margin-top: 10px;">
-        <button onclick="handleManualVerify()">Verify / Scan</button>
-        <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">Camera QR</button>
-      </div>
-
-      <div id="reader-wrap">
-          <div id="reader"></div>
-          <div class="row" style="padding: 8px; gap: 8px;">
-            <button id="btnTorchToggle" class="secondary" onclick="toggleTorch()">Torch On/Off</button>
-            <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
+        <div class="gm-pro-top">
+          <div class="row" style="gap:10px;align-items:center;">
+            <button class="secondary" style="padding:7px 11px;border-radius:10px;" onclick="toggleSideMenu(true)">☰</button>
+            <strong style="font-size:16px;">GateMan Pro</strong>
           </div>
-        </div>
-        <div class="card" style="margin-top: 10px;">
-          <div class="row" style="justify-content: space-between; align-items: center;">
-            <strong>Inside Count: <span id="lblInsideCount">0</span></strong>
-            <span id="radioStatus" class="small">Radio Ready</span>
-          </div>
-          <div class="row" style="margin-top: 8px; gap: 8px;">
-            <button id="btnPttRecord" onclick="toggleRadioRecord()">PTT Bolkar Record</button>
-            <button id="btnPttPlay" class="secondary" onclick="playLatestRadio()">Aakhri Voice Sunen</button>
-            <button id="btnRetryFailed" class="secondary hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
-          </div>
-          <div id="radioList" class="small" style="margin-top: 6px;"></div>
+          <span style="background:#334155;padding:5px 12px;border-radius:999px;font-size:12px;">
+            ● Inside: <strong id="lblInsideTop">0</strong>
+          </span>
         </div>
 
-      <label for="fileInput">Gallery QR Image</label>
-      <input id="fileInput" type="file" accept="image/*" onchange="handleFileScan(event)" />
+        <div id="sideMenuBackdrop" class="gm-drawer-bg hidden" onclick="toggleSideMenu(false)"></div>
+        <aside id="sideMenuDrawer" class="gm-drawer-panel hidden">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <strong>Menu &amp; Controls</strong>
+            <button class="secondary" style="padding:4px 9px;" onclick="toggleSideMenu(false)">✕</button>
+          </div>
+          <div class="small" style="margin-bottom:12px;">Operator: <strong id="drawerUser">-</strong></div>
+          <div class="card" style="padding:10px;margin-bottom:12px;border-left:4px solid #2563eb;">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <strong>PTT Radio Voice</strong>
+              <span id="radioStatus" class="small">Ready</span>
+            </div>
+            <div class="row" style="margin-top:8px;gap:6px;">
+              <button id="btnPttRecord" onclick="toggleRadioRecord()">Record</button>
+              <button id="btnPttPlay" class="secondary" onclick="playLatestRadio()">Play</button>
+            </div>
+            <div id="radioList" class="small" style="margin-top:8px;"></div>
+          </div>
+          <div class="row" style="flex-direction:column;gap:8px;">
+            <button class="secondary" onclick="toggleSideMenu(false);forcePullNow();">Pull Latest Passes</button>
+            <button class="secondary" onclick="toggleSideMenu(false);toggleAdminPanel();">Internal / Sync Controls</button>
+            <button class="danger" onclick="toggleSideMenu(false);logout();">Logout</button>
+          </div>
+        </aside>
 
-      <div id="scanFeedback" class="status-box st-warn">Ready to scan.</div>
-      <div id="matchList" class="match-box hidden"></div>
-    </div>
-
-    <div class="card">
-      <div class="row">
-        <button class="secondary" onclick="toggleAdminPanel()">Internal / Sync Controls</button>
-        <button class="secondary" onclick="logout()">Logout</button>
-      </div>
-      <div id="adminPanel" class="admin-panel hidden">
-        <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
-        <div class="row" style="margin-top: 8px;">
-          <button class="secondary" onclick="manualPushWithAuth()">Manual Push (15m Rule)</button>
-          <button class="secondary" onclick="forcePullNow()">Force Pull Data</button>
+        <div class="gm-pro-tabs">
+          <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out</button>
+          <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard</button>
+          <button id="tabBtnPass" class="secondary" onclick="switchMainTab('pass')">3. Pass + Auto IN</button>
         </div>
-        <div id="adminMsg" class="small" style="margin-top: 8px;"></div>
+
+        <div class="gm-pro-grid">
+          <div style="min-width:0;">
+
+            <div id="scannerCard" class="card">
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <div class="gm-pill-wrap">
+                  <button id="btnModeIn" class="gm-pill" onclick="setMode('IN')">IN</button>
+                  <button id="btnModeOut" class="gm-pill secondary" onclick="setMode('OUT')">OUT</button>
+                </div>
+                <button class="secondary" onclick="toggleTorch()">Torch On/Off</button>
+              </div>
+
+              <div class="row" style="gap:8px;">
+                <input id="codeInput" type="text" placeholder="Pass ID / 4-Digit Code / Name" onkeydown="if(event.key==='Enter')handleManualVerify()" />
+                <button onclick="handleManualVerify()">Verify</button>
+                <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">Camera QR</button>
+              </div>
+
+              <div id="reader-wrap">
+                <div id="reader"></div>
+                <div class="row" style="padding:8px;gap:8px;">
+                  <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
+                </div>
+              </div>
+
+              <label for="fileInput" style="margin-top:8px;display:block;">Gallery QR Image</label>
+              <input id="fileInput" type="file" accept="image/*" onchange="handleFileScan(event)" />
+
+              <div class="gm-radio-pill">
+                <span class="small">🎙 <strong>PTT Radio Voice</strong> (<span id="radioSideStatus">Ready</span>)</span>
+                <div class="row" style="gap:6px;">
+                  <button class="secondary" style="padding:5px 10px;" onclick="toggleSideMenu(true)">PTT</button>
+                  <button class="secondary" style="padding:5px 10px;" onclick="playLatestRadio()">▶</button>
+                </div>
+              </div>
+
+              <div id="scanFeedback" class="status-box st-warn" style="margin-top:10px;">Ready to scan.</div>
+              <div id="matchList" class="match-box hidden"></div>
+            </div>
+
+            <div id="tabDashCard" class="card hidden">
+              <h3 style="margin-top:0;">Gate Dashboard</h3>
+              <div class="row" style="gap:16px;margin:8px 0;">
+                <div><strong>Inside Count:</strong> <span id="lblInsideCount">0</span></div>
+                <div><strong>Pending Queue:</strong> <span id="lblDashQueue">0</span></div>
+              </div>
+              <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
+              <div class="row" style="margin-top:10px;gap:8px;">
+                <button onclick="forcePullNow()">Pull Latest Passes</button>
+                <button class="secondary" onclick="manualPushWithAuth()">Manual Push (15m Rule)</button>
+                <button id="btnRetryFailed" class="secondary hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
+              </div>
+              <div id="adminMsg" class="small" style="margin-top:8px;"></div>
+              <div id="adminPanel" class="admin-panel hidden"></div>
+            </div>
+
+            <div id="tabPassCard" class="card hidden">
+              <h3 style="margin-top:0;">Naya Pass Banayein + Auto IN</h3>
+              <div class="row" style="gap:8px;margin-bottom:8px;">
+                <input id="newPassName" type="text" placeholder="Naam (zaroori)" />
+                <input id="newPassCode" type="text" placeholder="4-digit ya Pass Code (optional)" />
+              </div>
+              <div class="row" style="gap:8px;margin-bottom:8px;">
+                <input id="newPassPhone" type="text" placeholder="Mobile / Group (optional)" />
+                <button onclick="createPassAndAutoIn()">Pass Banayein &amp; Auto IN</button>
+              </div>
+              <div id="createPassMsg" class="status-box st-warn">Pass banate hi automatic IN entry darj hogi.</div>
+            </div>
+
+          </div>
+
+          <aside class="card" style="border-left:4px solid #2563eb;">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <strong>Side Radio</strong>
+              <span id="radioSideBadge" class="small">Ready</span>
+            </div>
+            <div class="small" style="margin:6px 0 10px;">Voice message aur menu ke liye side panel.</div>
+            <div class="row" style="gap:6px;">
+              <button onclick="toggleSideMenu(true)">Open Menu / PTT</button>
+              <button class="secondary" onclick="playLatestRadio()">Sunen</button>
+            </div>
+          </aside>
+        </div>
       </div>
-    </div>
-  </div>
 </div>
 
 <script>
@@ -673,17 +905,23 @@ function processCode(rawCode, fromCamera) {
 
   const personLabel = chosen.fullName || codeKey;
       if (flag === 'DOUBLE_IN') {
+        const alertMsg = `DOUBLE_IN: ${personLabel} Bhai pahle se andar hai bata rhe h`;
         playAlertTone('warn');
-        vibratePattern([180, 80, 180]);
-        showStatus(fb, 'err', `DOUBLE_IN: ${personLabel} Bhai pahle se andar hai bata rhe h`);
+        vibratePattern([220, 80, 220]);
+        speakAlert(`${personLabel} Bhai pahle se andar hai bata rhe h`);
+        showStatus(fb, 'err', alertMsg);
       } else if (flag === 'DOUBLE_OUT') {
+        const alertMsg = `DOUBLE_OUT: ${personLabel} Bhai pahle se bahar hai bata rhe h`;
         playAlertTone('warn');
-        vibratePattern([180, 80, 180]);
-        showStatus(fb, 'warn', `DOUBLE_OUT: ${personLabel} Bhai pahle se bahar hai bata rhe h`);
+        vibratePattern([220, 80, 220]);
+        speakAlert(`${personLabel} Bhai pahle se bahar hai bata rhe h`);
+        showStatus(fb, 'err', alertMsg);
       } else if (flag === 'OUT_WITHOUT_IN') {
+        const alertMsg = `OUT_WITHOUT_IN: ${personLabel} Bhai pahle se bahar hai bata rhe h`;
         playAlertTone('warn');
-        vibratePattern([160, 70, 160]);
-        showStatus(fb, 'warn', `OUT_WITHOUT_IN: ${personLabel} Bhai pahle se bahar hai bata rhe h`);
+        vibratePattern([200, 80, 200]);
+        speakAlert(`${personLabel} Bhai pahle se bahar hai bata rhe h`);
+        showStatus(fb, 'err', alertMsg);
       } else {
         playAlertTone('ok');
         vibratePattern([90]);
