@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GateMan Offline v2.1</title>
+  <title>GateMan Offline v2.2</title>
   <script src="./html5-qrcode.min.js"></script>
   <style>
     :root {
@@ -50,6 +50,11 @@
     .match-box { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
     .check-row { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 13px; color: var(--text); }
     .check-row input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+    .photo-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: #0f172a; border: 1px dashed #3b82f6; text-align: center; }
+    .photo-preview-wrap { width: 88px; height: 108px; margin: 6px auto 10px; border-radius: 14px; border: 2px solid #f59e0b; background: var(--card2); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 32px; }
+    .photo-preview-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .file-btn { display: block; margin: 0; padding: 10px 8px; border-radius: 10px; font-size: 13px; font-weight: 700; color: #fff; text-align: center; cursor: pointer; background: #16a34a; }
+    .file-btn.gallery { background: var(--card2); border: 1px solid var(--border); }
     .small { font-size: 12px; color: var(--muted); }
     .hidden { display: none !important; }
     .drawer-bg { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 990; }
@@ -60,7 +65,7 @@
 <body>
 <div class="wrap">
   <div id="loginView" class="card">
-    <h2>GateMan Login <span class="small">v2.1</span></h2>
+    <h2>GateMan Login <span class="small">v2.2</span></h2>
     <label for="loginGasUrl">GAS Web App URL (/exec)</label>
     <input id="loginGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
     <label for="loginUsername">Gateman Username</label>
@@ -78,7 +83,7 @@
       <div class="row" style="flex:0 1 auto; gap:8px;">
         <button class="secondary menu-btn" onclick="toggleSideMenu(true)">☰</button>
         <div>
-          <strong style="font-size:15px;">GateMan v2.1</strong>
+          <strong style="font-size:15px;">GateMan v2.2</strong>
           <div class="small" id="lblUser">-</div>
         </div>
       </div>
@@ -169,7 +174,7 @@
 
     <div id="tabPassCard" class="card hidden">
       <h3>+ Naya Approved Pass Banayein</h3>
-      <div class="small" style="margin-bottom:8px;">Online hone par pass seedha server (Google Sheet) mein Approved save hoga.</div>
+      <div class="small" style="margin-bottom:8px;">Face Photo zaroori hai. Online hone par pass seedha server (Google Sheet) mein Approved save hoga.</div>
 
       <label for="cpName">Poora Naam *</label>
       <input id="cpName" type="text" maxlength="100" placeholder="Poora Naam likhein" />
@@ -215,13 +220,33 @@
         </div>
       </div>
 
+      <div class="photo-box">
+        <strong style="font-size:13px;">📸 Face Photo (Zaroori) *</strong>
+        <div class="photo-preview-wrap">
+          <img id="cpPhotoPreview" src="" alt="Face Preview" class="hidden" />
+          <span id="cpPhotoPlaceholder">👤</span>
+        </div>
+        <div class="row">
+          <label class="file-btn">
+            📷 Camera se Khinchein
+            <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePassPhotoInput(this)" />
+          </label>
+          <label class="file-btn gallery">
+            🖼️ Gallery se Chunein
+            <input type="file" accept="image/*" style="display:none;" onchange="handlePassPhotoInput(this)" />
+          </label>
+        </div>
+        <div id="cpPhotoInfo" class="small" style="margin-top:6px;">Photo apne aap compress hokar server par save hogi.</div>
+        <input id="cpPhotoData" type="hidden" value="" />
+      </div>
+
       <label class="check-row">
         <input id="cpAutoIn" type="checkbox" checked />
         <span>Pass bante hi Auto-IN entry darj karein</span>
       </label>
 
       <button id="btnCreatePass" onclick="handleCreatePass()">✅ Pass Banayein</button>
-      <div id="createPassMsg" class="status-box st-warn">Form bharkar button dabayein.</div>
+      <div id="createPassMsg" class="status-box st-warn">Form aur Face Photo bharkar button dabayein.</div>
     </div>
   </div>
 </div>
@@ -359,6 +384,81 @@ function syncPassDivision() {
   const vEl = document.getElementById('cpDivision');
   if (!dEl || !vEl) return;
   vEl.value = districtToDivision[dEl.value] || '';
+}
+
+function resetPassPhotoUI() {
+  const hid = document.getElementById('cpPhotoData');
+  const prev = document.getElementById('cpPhotoPreview');
+  const ph = document.getElementById('cpPhotoPlaceholder');
+  const info = document.getElementById('cpPhotoInfo');
+  if (hid) hid.value = '';
+  if (prev) { prev.src = ''; prev.classList.add('hidden'); }
+  if (ph) ph.classList.remove('hidden');
+  if (info) info.textContent = 'Photo apne aap compress hokar server par save hogi.';
+}
+
+function handlePassPhotoInput(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const infoEl = document.getElementById('cpPhotoInfo');
+  const msgEl = document.getElementById('createPassMsg');
+  if (infoEl) infoEl.textContent = 'Photo compress ho rahi hai...';
+
+  const applyPhoto = (dataStr, kb) => {
+    const hid = document.getElementById('cpPhotoData');
+    const prev = document.getElementById('cpPhotoPreview');
+    const ph = document.getElementById('cpPhotoPlaceholder');
+    if (hid) hid.value = dataStr;
+    if (prev) { prev.src = dataStr; prev.classList.remove('hidden'); }
+    if (ph) ph.classList.add('hidden');
+    if (infoEl) infoEl.textContent = `✅ Photo ready (${kb} KB)`;
+    try { input.value = ''; } catch (_) {}
+  };
+
+  const reader = new FileReader();
+  reader.onerror = () => {
+    if (infoEl) infoEl.textContent = 'Photo padhi nahi ja saki, dobara try karein.';
+    if (msgEl) showStatus(msgEl, 'err', 'Photo read error — dobara click ya select karein.');
+  };
+  reader.onload = (ev) => {
+    const rawData = ev && ev.target ? String(ev.target.result || '') : '';
+    if (!rawData) return;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || 220;
+        const h = img.naturalHeight || img.height || 270;
+        const c = document.createElement('canvas');
+        c.width = 220;
+        c.height = 270;
+        const scale = Math.max(220 / w, 270 / h);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 220, 270);
+        ctx.drawImage(img, (220 - w * scale) / 2, (270 - h * scale) / 2, w * scale, h * scale);
+
+        let quality = 0.68;
+        let out = c.toDataURL('image/jpeg', quality);
+        while (out.length > 36000 && quality > 0.35) {
+          quality -= 0.1;
+          out = c.toDataURL('image/jpeg', quality);
+        }
+        const kb = Math.max(1, Math.round((out.length * 0.75) / 1024));
+        applyPhoto(out, kb);
+      } catch (_) {
+        if (/^data:image\/(png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(rawData) && rawData.length <= 46000) {
+          applyPhoto(rawData, Math.max(1, Math.round((rawData.length * 0.75) / 1024)));
+        } else if (infoEl) {
+          infoEl.textContent = 'Photo process nahi hui — dobara try karein.';
+        }
+      }
+    };
+    img.onerror = () => {
+      if (infoEl) infoEl.textContent = 'Photo format galat hai — JPG/PNG chunein.';
+    };
+    img.src = rawData;
+  };
+  reader.readAsDataURL(file);
 }
 
 function getAudioCtx() {
@@ -737,6 +837,7 @@ async function handleCreatePass() {
   const division = (document.getElementById('cpDivision').value || '').trim() || districtToDivision[district] || '';
   const city = (document.getElementById('cpCity').value || '').trim();
   const category = (document.getElementById('cpCategory').value || 'Guest').trim();
+  const photoData = (document.getElementById('cpPhotoData').value || '').trim();
   const autoIn = Boolean(document.getElementById('cpAutoIn') && document.getElementById('cpAutoIn').checked);
 
   if (!fullName) return showStatus(msgEl, 'err', 'Poora Naam likhna zaroori hai.');
@@ -745,19 +846,20 @@ async function handleCreatePass() {
   if (idLast4.length !== 4) return showStatus(msgEl, 'err', 'ID ke theek 4 ank likhein.');
   if (!district || !division) return showStatus(msgEl, 'err', 'Zila (District) select karein.');
   if (!city) return showStatus(msgEl, 'err', 'Shehar / Gaon ka naam likhein.');
+  if (!photoData) return showStatus(msgEl, 'err', 'Chehre ki saaf Face Photo camera ya gallery se lena zaroori hai.');
   if (!navigator.onLine) {
     return showStatus(msgEl, 'err', 'Naya pass server par banane ke liye internet chalu karein.');
   }
 
   btn.disabled = true;
-  showStatus(msgEl, 'warn', 'Server par naya Approved pass ban raha hai...');
+  showStatus(msgEl, 'warn', 'Server par photo ke saath Approved pass ban raha hai...');
 
   try {
     if (!state.token) await reloginForToken();
     const passPayload = {
       eventId: state.eventId,
       fullName, fatherName, mobile, idLast4,
-      division, district, city, category, photoData: ''
+      division, district, city, category, photoData
     };
     let res = await postGas({ action: 'createPass', token: state.token, passPayload });
     if (res && res.sessionExpired) {
@@ -823,9 +925,10 @@ async function handleCreatePass() {
     document.getElementById('cpMobile').value = '';
     document.getElementById('cpId4').value = '';
     document.getElementById('cpCity').value = '';
+    resetPassPhotoUI();
 
     const serialTxt = lightPass.serialNo ? ` (#${String(lightPass.serialNo).padStart(4, '0')})` : '';
-    showStatus(msgEl, 'ok', `✅ Pass Bana: ${lightPass.shortCode}${serialTxt} — ${lightPass.fullName}${autoIn ? ' | Auto-IN Darj!' : ''}`);
+    showStatus(msgEl, 'ok', `✅ Photo Pass Bana: ${lightPass.shortCode}${serialTxt} — ${lightPass.fullName}${autoIn ? ' | Auto-IN Darj!' : ''}`);
 
     if (autoIn) {
       pushQueueToServer('new-pass-in');
