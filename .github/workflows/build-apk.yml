@@ -16,16 +16,29 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
 
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
+
+      - name: Cache Gradle wrapper and distributions
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-8.2.1-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-8.2.1-
+            ${{ runner.os }}-gradle-
 
       - name: Install dependencies and add Android platform
         run: |
-          npm install
+          npm ci || npm install
           npx cap add android || true
           npx cap sync android
 
@@ -52,7 +65,15 @@ jobs:
           export ANDROID_HOME="$ANDROID_SDK_ROOT"
           cd android
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          attempt=1
+          until ./gradlew assembleDebug --no-daemon; do
+            if [ "$attempt" -ge 3 ]; then
+              exit 1
+            fi
+            echo "Gradle hit transient error (attempt $attempt). Retrying in 20s..."
+            attempt=$((attempt + 1))
+            sleep 20
+          done
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
