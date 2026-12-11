@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gateman Offline Scanner</title>
+<link rel="manifest" href="./manifest.json" />
+<script src="./html5-qrcode.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #111827; color: #f9fafb; }
+  .card { background: #1f2937; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  input, select, button { width: 100%; box-sizing: border-box; padding: 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #374151; font-size: 15px; }
+  input, select { background: #111827; color: #f9fafb; }
+  button { background: #2563eb; color: #fff; font-weight: 600; border: none; cursor: pointer; }
+  button.sec { background: #374151; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  #reader { width: 100%; margin-top: 8px; }
+  .msg { padding: 10px; border-radius: 8px; margin-top: 8px; font-weight: 600; }
+  .ok { background: #065f46; color: #ecfdf5; }
+  .err { background: #7f1d1d; color: #fef2f2; }
+  .small { font-size: 13px; color: #d1d5db; }
+</style>
+</head>
+<body>
+
+<div id="loginBox" class="card">
+  <h3>Gateman Login (Offline Bundle)</h3>
+  <label class="small">GAS Web App URL (/exec)</label>
+  <input id="gasUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+  <label class="small">Event ID</label>
+  <input id="evId" placeholder="EVT2026" />
+  <label class="small">Gateman ID / Name</label>
+  <input id="gateUser" placeholder="Gate-1 / Altaf" />
+  <button onclick="loginAndLoadBundle()">Login &amp; Download Bundle</button>
+</div>
+
+<div id="appBox" class="card" style="display:none;">
+  <div class="row">
+    <div><strong>User:</strong> <span id="uLabel"></span></div>
+    <div><strong>Queue:</strong> <span id="qCount">0</span></div>
+  </div>
+  <div class="small" id="bundleInfo">Bundle: 0 passes</div>
+
+  <div class="row">
+    <button class="sec" onclick="setMode('IN')">Mode: IN</button>
+    <button class="sec" onclick="setMode('OUT')">Mode: OUT</button>
+    <button class="sec" onclick="syncNow(false)">Sync Now</button>
+  </div>
+  <div class="small" id="modeLabel">Current Mode: IN</div>
+
+  <input id="scanInput" placeholder="Short Code (A920), 4-digit ID, ya 10-digit Mobile" onkeydown="if(event.key==='Enter') runScan()" />
+  <div class="row">
+    <button onclick="runScan()">Verify / Scan</button>
+    <button class="sec" onclick="toggleCam()">Camera QR</button>
+  </div>
+  <label class="small">Gallery QR Image (No photo saved)</label>
+  <input type="file" accept="image/*" onchange="scanGallery(event)" />
+  <div id="reader"></div>
+  <div id="statusBox"></div>
+  <button class="sec" onclick="logoutGate()">Logout</button>
+</div>
+
+<script>
+const FIFTEEN_MIN_MS = 15 * 60 * 1000;
+let GATE_MODE = 'IN';
+let qrScanner = null;
+let syncTimer = null;
+
+function norm10(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 10) return d;
+  if (d.length === 12 && d.indexOf('91') === 0) return d.slice(2);
+  if (d.length === 11 && d.indexOf('0') === 0) return d.slice(1);
+  return '';
+}
+
+function getCfg() {
+  try { return JSON.parse(localStorage.getItem('GM_CFG') || 'null'); } catch (e) { return null; }
+}
+
+function setCfg(cfg) {
+  localStorage.setItem('GM_CFG', JSON.stringify(cfg));
+}
+
+function getBundle(evId) {
+  try {
+    const raw = localStorage.getItem('GM_BUNDLE_' + evId);
+    const obj = raw ? JSON.parse(raw) : null;
+    return Array.isArray(obj && obj.passes) ? obj.passes : [];
+  } catch (e) { return []; }
+}
+
+function saveBundle(evId, passes) {
+  localStorage.setItem('GM_BUNDLE_' + evId, JSON.stringify({ passes, ts: Date.now() }));
+  updateStats();
+}
+
+function getQueue() {
+  try { return JSON.parse(localStorage.getItem('GM_QUEUE') || '[]'); } catch (e) { return []; }
+}
+
+function saveQueue(q) {
+  localStorage.setItem('GM_QUEUE', JSON.stringify(q));
+  updateStats();
+}
+
+function setMode(m) {
+  GATE_MODE = m;
+  document.getElementById('modeLabel').textContent = 'Current Mode: ' + GATE_MODE;
+}
+
+function showMsg(ok, text) {
+  const box = document.getElementById('statusBox');
+  box.innerHTML = '<div class="msg ' + (ok ? 'ok' : 'err') + '">' + text + '</div>';
+}
+
+function updateStats() {
+  const cfg = getCfg();
+  if (!cfg) return;
+  const passes = getBundle(cfg.evId);
+  const q = getQueue();
+  document.getElementById('uLabel').textContent = cfg.gateUser + ' (' + cfg.evId + ')';
+  document.getElementById('bundleInfo').textContent = 'Bundle: ' + passes.length + ' passes (Offline Ready)';
+  document.getElementById('qCount').textContent = q.length;
+}
+
+async function loginAndLoadBundle() {
+  const gasUrl = document.getElementById('gasUrl').value.trim();
+  const evId = document.getElementById('evId').value.trim();
+  const gateUser = document.getElementById('gateUser').value.trim();
+  if (!gasUrl || !evId || !gateUser) {
+    alert('URL, Event ID, aur Gateman ID bharein');
+    return;
+  }
+  const cfg = { gasUrl, evId, gateUser };
+  setCfg(cfg);
+  showApp();
+
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'getGateEventBundle', eventId: evId, gateUser })
+    });
+    const data = await res.json();
+    const list = (data && (data.passes || (data.bundle && data.bundle.passes))) || [];
+    saveBundle(evId, list);
+    showMsg(true, 'Bundle loaded: ' + list.length + ' passes');
+  } catch (e) {
+    const existing = getBundle(evId);
+    showMsg(existing.length > 0, existing.length > 0
+      ? 'Offline mode: ' + existing.length + ' cached passes active'
+      : 'Bundle download failed: ' + e.message);
+  }
+}
+
+function matchPass(passes, rawQuery, evId) {
+  let tok = String(rawQuery || '').trim().toUpperCase();
+  if (!tok) return { ok: false, reason: 'Code ya number khali hai' };
+  if (tok.indexOf('|') !== -1) {
+    const parts = tok.split('|');
+    const qEv = (parts[0] || '').trim();
+    if (qEv && evId && qEv !== evId.toUpperCase()) return { ok: false, reason: 'Doosre event ka QR' };
+    tok = (parts[2] || parts[1] || '').trim().toUpperCase();
+  }
+  const mob10 = norm10(tok);
+  const digits = tok.replace(/\D/g, '');
+  const id4Hits = [];
+
+  for (let i = 0; i < passes.length; i++) {
+    const p = passes[i];
+    if (!p || p.approvalStatus === 'REPLACED') continue;
+    const sc = String(p.shortCode || '').toUpperCase();
+    const pid = String(p.passId || '').toUpperCase();
+    const pmob = norm10(p.mobile || '');
+    if ((sc && sc === tok) || (pid && pid === tok) || (mob10 && pmob === mob10)) {
+      return { ok: true, pass: p, index: i };
+    }
+    if (digits.length === 4 && tok === digits && String(p.idLast4 || '').trim() === digits) {
+      id4Hits.push({ pass: p, index: i });
+    }
+  }
+  if (id4Hits.length === 1) return { ok: true, pass: id4Hits[0].pass, index: id4Hits[0].index };
+  if (id4Hits.length > 1) return { ok: false, reason: id4Hits.length + ' matches on 4-digit ID — enter Short Code or Mobile' };
+  return { ok: false, reason: 'Pass nahi mila: ' + tok };
+}
+
+function runScan(overrideCode) {
+  const cfg = getCfg();
+  if (!cfg) return;
+  const inp = document.getElementById('scanInput');
+  const raw = overrideCode !== undefined ? overrideCode : inp.value;
+  const passes = getBundle(cfg.evId);
+  const hit = matchPass(passes, raw, cfg.evId);
+
+  if (!hit.ok) {
+    showMsg(false, hit.reason);
+    return;
+  }
+
+  const p = hit.pass;
+  const nowIso = new Date().toISOString();
+  passes[hit.index].gateStatus = GATE_MODE;
+  passes[hit.index].lastScanAt = nowIso;
+  saveBundle(cfg.evId, passes);
+
+  const q = getQueue();
+  const clientScanId = 'SCAN_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  q.push({
+    clientScanId,
+    eventId: cfg.evId,
+    code: p.shortCode || p.passId,
+    mode: GATE_MODE,
+    timestamp: nowIso,
+    gateUser: cfg.gateUser
+  });
+  saveQueue(q);
+
+  if (overrideCode === undefined) inp.value = '';
+  showMsg(true, GATE_MODE + ' DONE: ' + (p.shortCode || '') + ' — ' + (p.fullName || 'Pass'));
+}
+
+async function syncNow(silent) {
+  const cfg = getCfg();
+  if (!cfg || !navigator.onLine) {
+    if (!silent) showMsg(false, 'Internet available nahi hai — queue safe hai');
+    return;
+  }
+  const q = getQueue();
+  if (!q.length) {
+    if (!silent) showMsg(true, 'Koi pending scan nahi hai');
+    return;
+  }
+  try {
+    const res = await fetch(cfg.gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'syncOfflineScans', eventId: cfg.evId, scans: q })
+    });
+    const data = await res.json();
+    if (data && data.success) {
+      saveQueue([]);
+      if (!silent) showMsg(true, 'Synced ' + q.length + ' scans to server');
+    } else if (!silent) {
+      showMsg(false, 'Sync response incomplete');
+    }
+  } catch (e) {
+    if (!silent) showMsg(false, 'Sync error: ' + e.message);
+  }
+}
+
+function toggleCam() {
+  if (!window.Html5Qrcode) {
+    showMsg(false, 'QR library load nahi hui');
+    return;
+  }
+  if (qrScanner) {
+    qrScanner.stop().then(() => { qrScanner.clear(); qrScanner = null; }).catch(() => {});
+    return;
+  }
+  qrScanner = new Html5Qrcode('reader');
+  qrScanner.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: { width: 220, height: 220 } },
+    (decodedText) => { runScan(decodedText); },
+    () => {}
+  ).catch(err => showMsg(false, 'Camera error: ' + err));
+}
+
+function scanGallery(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file || !window.Html5Qrcode) return;
+  const temp = new Html5Qrcode('reader');
+  temp.scanFile(file, true)
+    .then(txt => { runScan(txt); temp.clear(); })
+    .catch(err => { showMsg(false, 'QR read nahi ho saka: ' + err); temp.clear(); });
+  ev.target.value = '';
+}
+
+function logoutGate() {
+  if (syncTimer) clearInterval(syncTimer);
+  localStorage.removeItem('GM_CFG');
+  document.getElementById('appBox').style.display = 'none';
+  document.getElementById('loginBox').style.display = 'block';
+}
+
+function showApp() {
+  document.getElementById('loginBox').style.display = 'none';
+  document.getElementById('appBox').style.display = 'block';
+  updateStats();
+  if (syncTimer) clearInterval(syncTimer);
+  syncTimer = setInterval(() => syncNow(true), FIFTEEN_MIN_MS);
+}
+
+(function init() {
+  const cfg = getCfg();
+  if (cfg) {
+    document.getElementById('gasUrl').value = cfg.gasUrl || '';
+    document.getElementById('evId').value = cfg.evId || '';
+    document.getElementById('gateUser').value = cfg.gateUser || '';
+    showApp();
+  }
+})();
+</script>
+</body>
+</html>

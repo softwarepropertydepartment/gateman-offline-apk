@@ -1,0 +1,8 @@
+{
+  "name": "Gateman Offline Scanner",
+  "short_name": "Gateman",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#2563eb"
+}

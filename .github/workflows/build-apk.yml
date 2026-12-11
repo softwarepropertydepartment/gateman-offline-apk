@@ -1,0 +1,61 @@
+name: Build Gateman Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies and add Android platform
+        run: |
+          npm install
+          npx cap add android || true
+          npx cap sync android
+
+      - name: Grant camera permission in AndroidManifest.xml
+        run: |
+          node -e '
+          const fs = require("fs");
+          const p = "android/app/src/main/AndroidManifest.xml";
+          if (fs.existsSync(p)) {
+            let xml = fs.readFileSync(p, "utf8");
+            if (!xml.includes("android.permission.CAMERA")) {
+              xml = xml.replace(
+                "<application",
+                "<uses-permission android:name=\"android.permission.CAMERA\" />\n    <application"
+              );
+              fs.writeFileSync(p, xml, "utf8");
+            }
+          }
+          '
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateman-offline-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

@@ -1,0 +1,8 @@
+{
+  "appId": "com.eventpass.gateman",
+  "appName": "Gateman Offline Scanner",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
