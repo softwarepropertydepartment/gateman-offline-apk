@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,20 +43,26 @@ jobs:
             ${{ runner.os }}-gradle-8.2.1-
             ${{ runner.os }}-gradle-
 
-      - name: Grant camera permission in AndroidManifest.xml
+      - name: Grant camera and vibrate permissions in AndroidManifest.xml
         run: |
           node -e '
           const fs = require("fs");
           const p = "android/app/src/main/AndroidManifest.xml";
           if (fs.existsSync(p)) {
             let xml = fs.readFileSync(p, "utf8");
-            if (!xml.includes("android.permission.CAMERA")) {
-              xml = xml.replace(
-                "<application",
-                "<uses-permission android:name=\"android.permission.CAMERA\" />\n    <application"
-              );
-              fs.writeFileSync(p, xml, "utf8");
+            const perms = [
+              "android.permission.CAMERA",
+              "android.permission.VIBRATE"
+            ];
+            for (const perm of perms) {
+              if (!xml.includes(perm)) {
+                xml = xml.replace(
+                  "<application",
+                  `<uses-permission android:name="${perm}" />\n    <application`
+                );
+              }
             }
+            fs.writeFileSync(p, xml, "utf8");
           }
           '
 
@@ -78,3 +87,15 @@ jobs:
         with:
           name: gateman-offline-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish gateman-latest.apk to Latest Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk gateman-latest.apk
+          if gh release view Latest >/dev/null 2>&1; then
+            gh release delete-asset Latest gateman-offline-apk.zip --yes >/dev/null 2>&1 || true
+            gh release upload Latest gateman-latest.apk --clobber
+          else
+            gh release create Latest gateman-latest.apk --title "GateMan Latest APK" --notes "Automated GateMan v2.0 APK build"
+          fi

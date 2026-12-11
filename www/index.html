@@ -3,341 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Gateman Offline</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">
-let audioCtxRef = null;
-let torchOnState = false;
-let mediaRecorderRef = null;
-let micStreamRef = null;
-let radioChunks = [];
-let radioNotes = [];
-let currentRadioAudio = null;
-
-function toggleSideMenu(open) {
-  const drawer = document.getElementById('sideDrawer') || document.querySelector('aside.drawer') || document.querySelector('aside');
-  const backdrop = document.getElementById('drawerBackdrop') || document.querySelector('.drawer-backdrop');
-  const shouldOpen = typeof open === 'boolean' ? open : (drawer ? drawer.classList.contains('hidden') || drawer.classList.contains('closed') : true);
-  if (drawer) {
-    drawer.classList.toggle('hidden', !shouldOpen);
-    drawer.classList.toggle('closed', !shouldOpen);
-    drawer.classList.toggle('open', shouldOpen);
-  }
-  if (backdrop) {
-    backdrop.classList.toggle('hidden', !shouldOpen);
-  }
-}
-
-function speakAlert(text) {
-  try {
-    if (!('speechSynthesis' in window) || !text) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'hi-IN';
-    utter.rate = 1.05;
-    window.speechSynthesis.speak(utter);
-  } catch (_) {}
-}
-
-function switchMainTab(tab) {
-  const cEntry = document.getElementById('scannerCard');
-  const cDash = document.getElementById('tabDashCard');
-  const cPass = document.getElementById('tabPassCard');
-  const bEntry = document.getElementById('tabBtnEntry');
-  const bDash = document.getElementById('tabBtnDash');
-  const bPass = document.getElementById('tabBtnPass');
-  if (cEntry) cEntry.classList.toggle('hidden', tab !== 'entry');
-  if (cDash) cDash.classList.toggle('hidden', tab !== 'dash');
-  if (cPass) cPass.classList.toggle('hidden', tab !== 'pass');
-  if (bEntry) bEntry.classList.toggle('secondary', tab !== 'entry');
-  if (bDash) bDash.classList.toggle('secondary', tab !== 'dash');
-  if (bPass) bPass.classList.toggle('secondary', tab !== 'pass');
-  renderInsideCount();
-  updateRetryFailedButton();
-}
-
-function createPassAndAutoIn() {
-  const nameEl = document.getElementById('newPassName');
-  const codeEl = document.getElementById('newPassCode');
-  const phoneEl = document.getElementById('newPassPhone');
-  const msgEl = document.getElementById('createPassMsg');
-  const fullName = ((nameEl && nameEl.value) || '').trim();
-  if (!fullName) {
-    if (msgEl) showStatus(msgEl, 'err', 'Pehle naam likhein.');
-    return;
-  }
-  const rawCustom = ((codeEl && codeEl.value) || '').trim();
-  const shortCode = rawCustom || String(Math.floor(1000 + Math.random() * 9000));
-  const passId = 'P_' + Date.now().toString(36).toUpperCase();
-  const phone = ((phoneEl && phoneEl.value) || '').trim();
-
-  state.passes = Array.isArray(state.passes) ? state.passes : [];
-  state.passes.unshift({
-    passId: passId,
-    shortCode: shortCode,
-    fullName: fullName,
-    mobile: phone,
-    approvalStatus: 'APPROVED',
-    gateStatus: 'IN'
-  });
-
-  state.passStatusMap = state.passStatusMap || {};
-  state.passStatusMap[shortCode] = 'IN';
-
-  const clientScanId = 'APK_NEW_IN_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-  state.queue = Array.isArray(state.queue) ? state.queue : [];
-  state.queue.push({
-    clientScanId: clientScanId,
-    query: shortCode,
-    matchedCode: shortCode,
-    mode: 'IN',
-    flag: 'NEW_PASS_AUTO_IN',
-    clientTs: new Date().toISOString()
-  });
-
-  saveState();
-  renderWorkHeader();
-  renderInsideCount();
-  playAlertTone('ok');
-  vibratePattern([90]);
-
-  if (nameEl) nameEl.value = '';
-  if (codeEl) codeEl.value = '';
-  if (phoneEl) phoneEl.value = '';
-  if (msgEl) showStatus(msgEl, 'ok', `Pass bana (${shortCode}) aur Auto IN darj: ${fullName}`);
-  const fb = document.getElementById('scanFeedback');
-  if (fb) showStatus(fb, 'ok', `IN OK (Auto): ${fullName} (${shortCode})`);
-}
-
-function playAlertTone(kind) {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    audioCtxRef = audioCtxRef || new AudioCtx();
-    if (audioCtxRef.state === 'suspended') {
-      audioCtxRef.resume().catch(() => {});
-    }
-    const now = audioCtxRef.currentTime;
-    const osc = audioCtxRef.createOscillator();
-    const gain = audioCtxRef.createGain();
-    osc.type = kind === 'ok' ? 'sine' : 'sawtooth';
-    osc.frequency.setValueAtTime(kind === 'ok' ? 880 : 340, now);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'ok' ? 0.14 : 0.30));
-    osc.connect(gain);
-    gain.connect(audioCtxRef.destination);
-    osc.start(now);
-    osc.stop(now + (kind === 'ok' ? 0.15 : 0.32));
-  } catch (_) {}
-}
-
-function vibratePattern(pattern) {
-  try {
-    if (navigator && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern);
-    }
-  } catch (_) {}
-}
-
-function renderInsideCount() {
-  const el = document.getElementById('lblInsideCount');
-  const topEl = document.getElementById('lblInsideTop');
-  const qDash = document.getElementById('lblDashQueue');
-  if (qDash && state && Array.isArray(state.queue)) {
-    qDash.textContent = String(state.queue.length);
-  }
-  const map = (state && state.passStatusMap) || {};
-  let inside = 0;
-  Object.keys(map).forEach((k) => {
-    if (String(map[k]).toUpperCase() === 'IN') inside += 1;
-  });
-  if (el) el.textContent = String(inside);
-  if (topEl) topEl.textContent = String(inside);
-}
-
-async function toggleTorch() {
-  const stEl = document.getElementById('radioSideStatus');
-  try {
-    if (!html5QrCode || !camRunning) {
-      if (stEl) stEl.textContent = 'Pehle Camera chalu karein';
-      return;
-    }
-    torchOnState = !torchOnState;
-    if (typeof html5QrCode.applyVideoConstraints === 'function') {
-      await html5QrCode.applyVideoConstraints({ advanced: [{ torch: torchOnState }] });
-    }
-    if (stEl) stEl.textContent = torchOnState ? 'Torch ON' : 'Torch OFF';
-  } catch (_) {
-    torchOnState = false;
-    if (stEl) stEl.textContent = 'Torch support nahi';
-  }
-}
-
-function updateRetryFailedButton() {
-  const btn = document.getElementById('btnRetryFailed');
-  if (!btn) return;
-  const cnt = (state && Array.isArray(state.failedScanIds)) ? state.failedScanIds.length : 0;
-  if (cnt > 0) {
-    btn.classList.remove('hidden');
-    btn.textContent = `Retry Failed (${cnt})`;
-  } else {
-    btn.classList.add('hidden');
-  }
-}
-
-async function retryFailedQueue() {
-  if (!Array.isArray(state.failedScanIds) || state.failedScanIds.length === 0) return;
-  const failedSet = new Set(state.failedScanIds);
-  const failedItems = (state.queue || []).filter(q => failedSet.has(q.clientScanId));
-  const restItems = (state.queue || []).filter(q => !failedSet.has(q.clientScanId));
-  state.queue = failedItems.concat(restItems);
-  state.failedScanIds = [];
-  saveState();
-  renderWorkHeader();
-  updateRetryFailedButton();
-  await pushQueueToServer('retry-failed');
-}
-
-function pickAudioMimeType() {
-  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
-    return '';
-  }
-  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/3gpp'];
-  for (let i = 0; i < types.length; i++) {
-    if (MediaRecorder.isTypeSupported(types[i])) return types[i];
-  }
-  return '';
-}
-
-async function toggleRadioRecord() {
-  const stEl = document.getElementById('radioStatus');
-  const sideSt = document.getElementById('radioSideStatus');
-  const badgeSt = document.getElementById('radioSideBadge');
-  const btn = document.getElementById('btnPttRecord');
-  const setSt = (msg) => {
-    if (stEl) stEl.textContent = msg;
-    if (sideSt) sideSt.textContent = msg;
-    if (badgeSt) badgeSt.textContent = msg;
-  };
-  try {
-    if (mediaRecorderRef && mediaRecorderRef.state === 'recording') {
-      setSt('Saving...');
-      mediaRecorderRef.stop();
-      if (btn) btn.textContent = 'Record';
-      return;
-    }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setSt('Mic API unavailable');
-      return;
-    }
-    setSt('Requesting mic...');
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true }
-    });
-    micStreamRef = stream;
-    radioChunks = [];
-    const chosenMime = pickAudioMimeType();
-    mediaRecorderRef = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
-
-    mediaRecorderRef.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) radioChunks.push(e.data);
-    };
-
-    mediaRecorderRef.onstop = () => {
-      try {
-        if (micStreamRef) {
-          micStreamRef.getTracks().forEach(t => t.stop());
-          micStreamRef = null;
-        }
-      } catch (_) {}
-      const mimeType = (mediaRecorderRef && mediaRecorderRef.mimeType) || chosenMime || 'audio/webm';
-      const blob = new Blob(radioChunks, { type: mimeType });
-      if (!blob || blob.size === 0) {
-        setSt('Empty audio');
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      const note = {
-        id: 'RAD_' + Date.now(),
-        by: (state && state.username) || 'Gateman',
-        at: new Date().toLocaleTimeString(),
-        url: url
-      };
-      radioNotes.unshift(note);
-      radioNotes = radioNotes.slice(0, 10);
-      setSt(`Saved (${note.at})`);
-      renderRadioList();
-    };
-
-    mediaRecorderRef.start(250);
-    if (btn) btn.textContent = 'Stop';
-    setSt('Recording...');
-  } catch (err) {
-    try {
-      if (micStreamRef) {
-        micStreamRef.getTracks().forEach(t => t.stop());
-        micStreamRef = null;
-      }
-    } catch (_) {}
-    if (btn) btn.textContent = 'Record';
-    const errName = (err && err.name) ? err.name : 'MicError';
-    const errMsg = (err && err.message) ? err.message : 'Denied';
-    setSt(`${errName}: ${errMsg}`);
-  }
-}
-
-function playLatestRadio() {
-  const stEl = document.getElementById('radioStatus');
-  const sideSt = document.getElementById('radioSideStatus');
-  if (!radioNotes.length) {
-    if (stEl) stEl.textContent = 'No voice';
-    if (sideSt) sideSt.textContent = 'No voice';
-    return;
-  }
-  playRadioByIndex(0);
-}
-
-function playRadioByIndex(idx) {
-  const stEl = document.getElementById('radioStatus');
-  const sideSt = document.getElementById('radioSideStatus');
-  const item = radioNotes[idx];
-  if (!item || !item.url) return;
-  try {
-    if (currentRadioAudio) {
-      currentRadioAudio.pause();
-      currentRadioAudio.currentTime = 0;
-    }
-    const audio = new Audio();
-    audio.src = item.url;
-    audio.volume = 1.0;
-    audio.load();
-    currentRadioAudio = audio;
-    audio.play().catch(() => {});
-    const msg = `Playing ${item.at}`;
-    if (stEl) stEl.textContent = msg;
-    if (sideSt) sideSt.textContent = msg;
-  } catch (_) {}
-}
-
-function renderRadioList() {
-  const box = document.getElementById('radioList');
-  if (!box) return;
-  if (!radioNotes.length) {
-    box.textContent = '';
-    return;
-  }
-  box.innerHTML = radioNotes.slice(0, 4).map((n, idx) =>
-    `<span style="display:inline-block;margin:2px 6px 2px 0;"><button class="secondary" style="padding:4px 8px;font-size:12px;" onclick="playRadioByIndex(${idx})">▶ ${n.by} (${n.at})</button></span>`
-  ).join('');
-}
-
-const _origRenderWorkHeader = renderWorkHeader;
-renderWorkHeader = function() {
-  _origRenderWorkHeader();
-  renderInsideCount();
-  updateRetryFailedButton();
-};
-
-</script>
+  <title>GateMan Offline v2.0</title>
+  <script src="./html5-qrcode.min.js"></script>
   <style>
     :root {
       --bg: #0b1120; --card: #111827; --card2: #1e293b; --text: #f8fafc;
@@ -345,47 +12,57 @@ renderWorkHeader = function() {
       --warn-bg: #451a03; --border: #334155;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; transition: box-shadow 0.15s ease; }
+    body.red-flash { box-shadow: inset 0 0 0 10px rgba(220, 38, 38, 0.92); }
     .wrap { max-width: 540px; margin: 0 auto; padding: 12px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-    h2 { margin: 0 0 12px; font-size: 19px; }
+    .card.red-flash { border-color: #ef4444; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.75); }
+    h2, h3 { margin: 0 0 10px; }
     label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 5px; }
     input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 15px; outline: none; }
-    button { width: 100%; padding: 12px 14px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; color: #fff; background: var(--primary); cursor: pointer; }
-    button:active { transform: scale(0.99); }
+    button { width: 100%; padding: 11px 13px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; color: #fff; background: var(--primary); cursor: pointer; }
+    button:active { transform: scale(0.98); }
     button.secondary { background: var(--card2); border: 1px solid var(--border); }
-    button.active-mode { background: #16a34a; color: #fff; }
+    button.active-in { background: #16a34a; color: #fff; }
+    button.active-out { background: #dc2626; color: #fff; }
     button.danger { background: #dc2626; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .row { display: flex; gap: 8px; }
+    .row { display: flex; gap: 8px; align-items: center; }
     .row > * { flex: 1; }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
-    .badge { padding: 4px 8px; border-radius: 8px; background: var(--card2); font-size: 12px; color: #cbd5e1; }
-    .status-box { padding: 12px; border-radius: 10px; font-size: 14px; line-height: 1.4; margin: 10px 0; border: 1px solid transparent; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #1e293b; border: 1px solid var(--border); margin-bottom: 10px; }
+    .menu-btn { width: auto; padding: 8px 12px; font-size: 16px; }
+    .pill-badge { background: #0f172a; border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .status-box { padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 600; line-height: 1.4; margin: 10px 0; border: 1px solid transparent; }
     .st-ok { background: var(--ok-bg); border-color: #22c55e; color: #bbf7d0; }
     .st-err { background: var(--err-bg); border-color: #ef4444; color: #fecaca; }
+    .st-alert { background: #dc2626; border-color: #991b1b; color: #ffffff; font-weight: 800; }
     .st-warn { background: var(--warn-bg); border-color: #f59e0b; color: #fde68a; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+    .kpi { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+    .kpi .num { font-size: 20px; font-weight: 800; margin-top: 2px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); }
     #reader-wrap { display: none; margin-top: 10px; border-radius: 12px; overflow: hidden; border: 2px solid #3b82f6; background: #000; }
-    #reader { width: 100%; min-height: 360px; }
-    .match-box { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--border); font-size: 13px; }
-    .hidden { display: none; }
+    #reader-wrap.red-flash { border-color: #ef4444; box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.85); }
+    #reader { width: 100%; min-height: 300px; }
+    .match-box { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
     .small { font-size: 12px; color: var(--muted); }
-    .admin-panel { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .hidden { display: none !important; }
+    .drawer-bg { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 990; }
+    .drawer-panel { position: fixed; top: 0; left: 0; bottom: 0; width: 280px; max-width: 84vw; background: #0f172a; border-right: 1px solid var(--border); z-index: 999; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    .radio-item { background: var(--card2); border-left: 3px solid #f59e0b; padding: 8px 10px; border-radius: 8px; margin-top: 6px; font-size: 13px; }
   </style>
 </head>
 <body>
 <div class="wrap">
   <div id="loginView" class="card">
-    <h2>Gateman Login</h2>
+    <h2>GateMan Login <span class="small">v2.0</span></h2>
     <label for="loginGasUrl">GAS Web App URL (/exec)</label>
     <input id="loginGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-
     <label for="loginUsername">Gateman Username</label>
-    <input id="loginUsername" type="text" placeholder="gate1" />
-
+    <input id="loginUsername" type="text" autocomplete="username" placeholder="urs26gate1" />
     <label for="loginPassword">Password</label>
-    <input id="loginPassword" type="password" placeholder="Password daalein" />
-
+    <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password daalein" />
     <div style="margin-top: 14px;">
       <button id="btnLogin" onclick="handleLogin()">Login &amp; Download Data</button>
     </div>
@@ -393,143 +70,111 @@ renderWorkHeader = function() {
   </div>
 
   <div id="workView" class="hidden">
-    <div class="card">
-      <div class="top-bar">
+    <div class="topbar">
+      <div class="row" style="flex:0 1 auto; gap:8px;">
+        <button class="secondary menu-btn" onclick="toggleSideMenu(true)">☰</button>
         <div>
-          <strong id="lblUser">User</strong>
-          <span id="lblSlot" class="badge">Slot -</span>
+          <strong style="font-size:15px;">GateMan v2.0</strong>
+          <div class="small" id="lblUser">-</div>
         </div>
-        <div class="badge">Queue: <span id="lblQueue">0</span> / 300</div>
       </div>
-      <div id="bundleBar" class="status-box st-warn">Data load ho raha hai...</div>
-      <div class="small" id="scheduleInfo"></div>
+      <div class="row" style="flex:0 0 auto; gap:6px;">
+        <span class="pill-badge">🟢 IN: <strong id="lblInsideTop">0</strong></span>
+        <span class="pill-badge">📤 Q: <strong id="lblQueueTop">0</strong></span>
+      </div>
     </div>
 
-    <style>
-          .gm-pro-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-radius:14px;background:#1e293b;color:#fff;margin-bottom:10px}
-          .gm-pro-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
-          .gm-pro-grid{display:grid;grid-template-columns:minmax(0,1fr) 235px;gap:12px;align-items:start}
-          @media (max-width:780px){.gm-pro-grid{grid-template-columns:1fr}}
-          .gm-pill-wrap{display:inline-flex;background:#e2e8f0;padding:4px;border-radius:999px;gap:4px}
-          .gm-pill{border-radius:999px;padding:7px 18px;font-weight:700}
-          .gm-radio-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:999px;padding:8px 12px;margin-top:10px}
-          .gm-drawer-bg{position:fixed;inset:0;background:rgba(15,23,42,0.5);z-index:990}
-          .gm-drawer-panel{position:fixed;top:0;left:0;bottom:0;width:280px;max-width:85vw;background:#fff;z-index:999;padding:16px;box-shadow:6px 0 24px rgba(0,0,0,0.22);overflow-y:auto}
-        </style>
+    <div id="sideMenuBackdrop" class="drawer-bg hidden" onclick="toggleSideMenu(false)"></div>
+    <aside id="sideMenuDrawer" class="drawer-panel hidden">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Menu &amp; Controls</strong>
+        <button class="secondary menu-btn" onclick="toggleSideMenu(false)">✕</button>
+      </div>
+      <div class="small">Operator: <strong id="drawerUser">-</strong></div>
+      <div class="small">Event: <strong id="drawerEvent">-</strong></div>
+      <div class="small" id="drawerSlot">-</div>
+      <hr style="border:0;border-top:1px solid var(--border);width:100%;" />
+      <button class="secondary" onclick="toggleSideMenu(false); pullBundle(false);">🔄 Pull Latest Passes</button>
+      <button class="secondary" onclick="toggleSideMenu(false); uploadDataNow();">📤 Upload / Push Data</button>
+      <button class="secondary" onclick="toggleSideMenu(false); testAlertSystem();">🔊 Test Beep &amp; Red Alert</button>
+      <button class="secondary" onclick="toggleSideMenu(false); openApkUpdateLink();">⬇️ Update APK</button>
+      <button class="danger" onclick="toggleSideMenu(false); logout();">🚪 Logout</button>
+    </aside>
 
-        <div class="gm-pro-top">
-          <div class="row" style="gap:10px;align-items:center;">
-            <button class="secondary" style="padding:7px 11px;border-radius:10px;" onclick="toggleSideMenu(true)">☰</button>
-            <strong style="font-size:16px;">GateMan Pro</strong>
-          </div>
-          <span style="background:#334155;padding:5px 12px;border-radius:999px;font-size:12px;">
-            ● Inside: <strong id="lblInsideTop">0</strong>
-          </span>
-        </div>
+    <div id="bundleBar" class="status-box st-warn">Data load ho raha hai...</div>
 
-        <div id="sideMenuBackdrop" class="gm-drawer-bg hidden" onclick="toggleSideMenu(false)"></div>
-        <aside id="sideMenuDrawer" class="gm-drawer-panel hidden">
-          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <strong>Menu &amp; Controls</strong>
-            <button class="secondary" style="padding:4px 9px;" onclick="toggleSideMenu(false)">✕</button>
-          </div>
-          <div class="small" style="margin-bottom:12px;">Operator: <strong id="drawerUser">-</strong></div>
-        <div class="row" style="flex-direction:column;gap:8px;">
-          <button class="secondary" onclick="toggleSideMenu(false);forcePullNow();">Pull Latest Passes</button>
-          <button class="secondary" onclick="toggleSideMenu(false);uploadDataNow();">Upload / Push Data</button>
-          <label class="secondary" style="display:block;text-align:center;padding:8px;border-radius:8px;cursor:pointer;">
-            Upload Voice Note
-            <input id="voiceUploadInput" type="file" accept="audio/*" style="display:none;" onchange="handleVoiceNoteUpload(event)" />
-          </label>
-          <button class="secondary" onclick="toggleSideMenu(false);toggleAdminPanel();">Internal / Sync Controls</button>
-          <button class="secondary" onclick="toggleSideMenu(false);openApkUpdateLink();">Update APK</button>
-          <button class="danger" onclick="toggleSideMenu(false);logout();">Logout</button>
-        </div>
-      </aside>
+    <div class="tabs">
+      <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out Scanner</button>
+      <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard &amp; Sync</button>
+    </div>
 
-      <div class="gm-pro-tabs">
-        <button id="tabBtnEntry" onclick="switchMainTab('entry')">1. In-Out</button>
-        <button id="tabBtnDash" class="secondary" onclick="switchMainTab('dash')">2. Dashboard</button>
-        <button id="tabBtnPass" class="secondary" onclick="switchMainTab('pass')">3. Pass + Auto IN</button>
+    <div id="scannerCard" class="card">
+      <div class="row" style="margin-bottom:10px;">
+        <button id="btnModeIn" class="active-in" onclick="setMode('IN')">✅ ENTRY (IN)</button>
+        <button id="btnModeOut" class="secondary" onclick="setMode('OUT')">🚪 EXIT (OUT)</button>
       </div>
 
-      <div class="gm-pro-grid">
-        <div style="min-width:0;">
-          <div id="scannerCard" class="card">
-            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <div class="gm-pill-wrap">
-                <button id="btnModeIn" class="gm-pill" onclick="setMode('IN')">IN</button>
-                <button id="btnModeOut" class="gm-pill secondary" onclick="setMode('OUT')">OUT</button>
-              </div>
-              <button class="secondary" onclick="toggleTorch()">Torch On/Off</button>
-            </div>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="codeInput" type="text" placeholder="Short Code / 4-Digit ID / Mobile" onkeydown="if(event.key==='Enter') handleManualVerify()" style="flex:2;" />
+        <button onclick="handleManualVerify()" style="flex:1;">Verify</button>
+      </div>
 
-            <div class="row" style="gap:8px;">
-              <input id="codeInput" type="text" placeholder="Pass ID / 4-Digit Code / Name" onkeydown="if(event.key==='Enter')handleManualVerify()" />
-              <button onclick="handleManualVerify()">Verify</button>
-              <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">Camera QR</button>
-            </div>
+      <div class="row">
+        <button id="btnCamToggle" class="secondary" onclick="toggleCamera()">📷 Camera QR</button>
+        <button id="btnTorch" class="secondary" onclick="toggleTorch()">🔦 Torch</button>
+        <label class="secondary" style="margin:0;padding:11px 8px;border-radius:10px;text-align:center;font-size:13px;font-weight:700;color:#fff;background:var(--card2);border:1px solid var(--border);cursor:pointer;">
+          🖼️ Photo
+          <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleFileScan(event)" />
+        </label>
+      </div>
 
-            <div id="reader-wrap">
-              <div id="reader"></div>
-              <div class="row" style="padding:8px;gap:8px;">
-                <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
-              </div>
-            </div>
-
-            <div id="scanFeedback" class="status-box st-warn" style="margin-top:10px;">Ready to scan.</div>
-            <div id="matchList" class="match-box hidden"></div>
-          </div>
-
-          <div id="tabDashCard" class="card hidden">
-            <h3 style="margin-top:0;">Gate Dashboard</h3>
-            <div class="row" style="gap:16px;margin:8px 0;">
-<div><strong>Pending Queue:</strong> <span id="lblDashQueue">0</span></div>
-            </div>
-            <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
-            <div class="row" style="margin-top:10px;gap:8px;">
-              <button onclick="forcePullNow()">Pull Latest Passes</button>
-              <button class="secondary" onclick="manualPushWithAuth()">Manual Push (15m Rule)</button>
-              <button id="btnRetryFailed" class="secondary hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
-            </div>
-            <div id="adminMsg" class="small" style="margin-top:8px;"></div>
-            <div id="adminPanel" class="admin-panel hidden"></div>
-          </div>
-
-          <div id="tabPassCard" class="card hidden">
-            <h3 style="margin-top:0;">Naya Pass Banayein + Auto IN</h3>
-            <div class="row" style="gap:8px;margin-bottom:8px;">
-              <input id="newPassName" type="text" placeholder="Naam (zaroori)" />
-              <input id="newPassCode" type="text" placeholder="4-digit ya Pass Code (optional)" />
-            </div>
-            <div class="row" style="gap:8px;margin-bottom:8px;">
-              <input id="newPassPhone" type="text" placeholder="Mobile / Group (optional)" />
-              <button onclick="createPassAndAutoIn()">Pass Banayein &amp; Auto IN</button>
-            </div>
-            <div id="createPassMsg" class="status-box st-warn">Pass banate hi automatic IN entry darj hogi.</div>
-          </div>
+      <div id="reader-wrap">
+        <div id="reader"></div>
+        <div style="padding:8px;">
+          <button class="danger" onclick="stopCamera()">Camera Band Karein</button>
         </div>
+      </div>
 
-        <aside class="card" style="padding:10px;border-left:4px solid #2563eb;">
-          <button id="btnSideRadioToggle" class="secondary" style="width:100%;" onclick="toggleSideRadioList()">
-            🎙 Radio (<span id="radioSideStatus">Ready</span>)
-          </button>
-          <div id="sideRadioDrawerList" class="small hidden" style="margin-top:8px;">
-            <div id="radioList"></div>
-            <div class="row" style="margin-top:8px;gap:6px;">
-              <button id="btnPttRecord" onclick="toggleRadioRecord()">Record</button>
-              <button id="btnPttPlay" class="secondary" onclick="playLatestRadio()">Play</button>
-            </div>
-          </div>
-        </aside>
+      <div id="scanFeedback" class="status-box st-warn">Ready to scan.</div>
+      <div id="matchList" class="match-box hidden"></div>
+    </div>
+
+    <div id="tabDashCard" class="card hidden">
+      <h3>Gate Dashboard</h3>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="lbl">Approved</div><div class="num" id="kpiApproved">0</div></div>
+        <div class="kpi"><div class="lbl">Inside (IN)</div><div class="num" style="color:#4ade80;" id="kpiIn">0</div></div>
+        <div class="kpi"><div class="lbl">Outside (OUT)</div><div class="num" style="color:#f87171;" id="kpiOut">0</div></div>
+      </div>
+      <div class="kpi-grid" style="grid-template-columns:1fr 1fr;">
+        <div class="kpi"><div class="lbl">Pending Queue</div><div class="num" style="color:#fbbf24;" id="lblDashQueue">0</div></div>
+        <div class="kpi"><div class="lbl">Failed Items</div><div class="num" style="color:#f87171;" id="lblDashFailed">0</div></div>
+      </div>
+      <div class="small" id="scheduleInfo" style="margin:8px 0;"></div>
+      <div class="row" style="margin-top:10px;">
+        <button onclick="pullBundle(false)">🔄 Pull Passes</button>
+        <button class="secondary" onclick="manualPushWithAuth()">📤 Manual Push</button>
+      </div>
+      <div style="margin-top:8px;">
+        <button id="btnRetryFailed" class="danger hidden" onclick="retryFailedQueue()">Retry Failed (0)</button>
+      </div>
+      <div id="syncMsg" class="small" style="margin-top:8px;"></div>
+
+      <div id="serverRadioBox" style="margin-top:14px;">
+        <strong style="font-size:13px;">📻 Admin Radio Notices</strong>
+        <div id="serverRadioList" class="small" style="margin-top:4px;">Koi active radio notice nahi hai.</div>
       </div>
     </div>
   </div>
+</div>
 
 <script>
-const STORAGE_KEY = 'gateman_di_v3_state';
+const STORAGE_KEY = 'gateman_di_v4_state';
+const OLD_STORAGE_KEY = 'gateman_di_v3_state';
+const APK_UPDATE_URL = 'https://github.com/softwarepropertydepartment/gateman-offline-apk/releases/download/Latest/gateman-latest.apk';
 const MAX_QUEUE_LIMIT = 300;
 const MANUAL_COOLDOWN_MS = 15 * 60 * 1000;
+const DUPLICATE_LOCK_MS = 8000;
 
 const SLOT_CONFIG = {
   1: { group: 'Slot A (1+4)', pushMins: [0, 10, 20, 30, 40, 50], pullMin: 0 },
@@ -544,11 +189,13 @@ let state = loadState();
 let currentMode = 'IN';
 let html5QrCode = null;
 let camRunning = false;
-let lastMinuteHandled = '';
+let torchOn = false;
 let isBusy = false;
 let waitingTask = null;
-let lastScanKey = '';
-let lastScanAt = 0;
+let lastMinuteHandled = '';
+let audioCtxRef = null;
+let redAlertTimer = null;
+const recentScanMap = new Map();
 
 function defaultState() {
   return {
@@ -561,8 +208,10 @@ function defaultState() {
     slot: 1,
     passes: [],
     passStatusMap: {},
+    radioAlerts: [],
     bundleVersion: '',
     queue: [],
+    failedScanIds: [],
     lastPushAt: 0,
     lastPullKey: ''
   };
@@ -570,19 +219,34 @@ function defaultState() {
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? Object.assign(defaultState(), JSON.parse(raw)) : defaultState();
-  } catch (_) { return defaultState(); }
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(OLD_STORAGE_KEY);
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    return Object.assign(defaultState(), parsed || {});
+  } catch (_) {
+    return defaultState();
+  }
 }
 
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    const fb = document.getElementById('scanFeedback');
+    if (fb) showStatus(fb, 'err', 'Storage full hai — pehle Data Upload karein.');
+  }
 }
 
-function showStatus(el, type, msg) {
-  el.className = 'status-box ' + (type === 'ok' ? 'st-ok' : type === 'err' ? 'st-err' : 'st-warn');
-  el.textContent = msg;
-  el.classList.remove('hidden');
+function escHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function normalizeTen(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 10) return d;
+  if (d.length === 12 && d.startsWith('91')) return d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) return d.slice(1);
+  return '';
 }
 
 function inferSlotFromUsername(uname) {
@@ -591,45 +255,462 @@ function inferSlotFromUsername(uname) {
   return SLOT_CONFIG[n] ? n : 1;
 }
 
+function showStatus(el, type, msg) {
+  if (!el) return;
+  const cls = type === 'ok' ? 'st-ok' : type === 'alert' ? 'st-alert' : type === 'err' ? 'st-err' : 'st-warn';
+  el.className = 'status-box ' + cls;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function getAudioCtx() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtxRef) audioCtxRef = new Ctx();
+    if (audioCtxRef.state === 'suspended') audioCtxRef.resume().catch(() => {});
+    return audioCtxRef;
+  } catch (_) { return null; }
+}
+
+function playBeep(freq, durationMs, wave) {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = wave || 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationMs / 1000 + 0.02);
+  } catch (_) {}
+}
+
+function playOkBeep() {
+  playBeep(920, 120, 'sine');
+  setTimeout(() => playBeep(1320, 160, 'sine'), 110);
+}
+
+function playAlertBeep() {
+  playBeep(260, 200, 'sawtooth');
+  setTimeout(() => playBeep(210, 260, 'sawtooth'), 220);
+}
+
+function vibratePattern(pattern) {
+  try {
+    if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+  } catch (_) {}
+}
+
+function speakAlert(text) {
+  try {
+    if (!('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'hi-IN';
+    u.rate = 1.05;
+    window.speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function triggerRedAlert(message, voiceText) {
+  playAlertBeep();
+  vibratePattern([220, 80, 220]);
+  if (voiceText) speakAlert(voiceText);
+
+  const fb = document.getElementById('scanFeedback');
+  const card = document.getElementById('scannerCard');
+  const wrap = document.getElementById('reader-wrap');
+  showStatus(fb, 'alert', '⚠️ ' + (message || 'ALERT: Duplicate / Invalid Scan'));
+
+  document.body.classList.add('red-flash');
+  if (card) card.classList.add('red-flash');
+  if (wrap) wrap.classList.add('red-flash');
+
+  if (redAlertTimer) clearTimeout(redAlertTimer);
+  redAlertTimer = setTimeout(() => {
+    document.body.classList.remove('red-flash');
+    if (card) card.classList.remove('red-flash');
+    if (wrap) wrap.classList.remove('red-flash');
+  }, 2000);
+}
+
+function testAlertSystem() {
+  triggerRedAlert('TEST RED ALERT + BEEP CHAL RAHA HAI', 'Red alert aur beep sahi chal raha hai');
+}
+
+function toggleSideMenu(open) {
+  const drawer = document.getElementById('sideMenuDrawer');
+  const bg = document.getElementById('sideMenuBackdrop');
+  if (!drawer || !bg) return;
+  const shouldOpen = typeof open === 'boolean' ? open : drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !shouldOpen);
+  bg.classList.toggle('hidden', !shouldOpen);
+}
+
+function switchMainTab(tab) {
+  const cEntry = document.getElementById('scannerCard');
+  const cDash = document.getElementById('tabDashCard');
+  const bEntry = document.getElementById('tabBtnEntry');
+  const bDash = document.getElementById('tabBtnDash');
+  if (cEntry) cEntry.classList.toggle('hidden', tab !== 'entry');
+  if (cDash) cDash.classList.toggle('hidden', tab !== 'dash');
+  if (bEntry) bEntry.classList.toggle('secondary', tab !== 'entry');
+  if (bDash) bDash.classList.toggle('secondary', tab !== 'dash');
+  renderAllUI();
+}
+
+function openApkUpdateLink() {
+  try {
+    const w = window.open(APK_UPDATE_URL, '_blank', 'noopener,noreferrer');
+    if (!w) window.location.href = APK_UPDATE_URL;
+  } catch (_) {
+    window.location.href = APK_UPDATE_URL;
+  }
+}
+
 function rebuildPassStatusMap() {
   const map = {};
   (state.passes || []).forEach(p => {
-    const code = p.shortCode || p.passId;
+    const code = String(p.shortCode || p.passId || '').toUpperCase();
     if (code && (p.gateStatus === 'IN' || p.gateStatus === 'OUT')) {
       map[code] = p.gateStatus;
-      if (p.passId) map[p.passId] = p.gateStatus;
     }
   });
   (state.queue || []).forEach(q => {
-    if (q.matchedCode && (q.mode === 'IN' || q.mode === 'OUT')) {
-      map[q.matchedCode] = q.mode;
+    const code = String(q.matchedCode || '').toUpperCase();
+    if (code && (q.mode === 'IN' || q.mode === 'OUT')) {
+      map[code] = q.mode;
     }
   });
   state.passStatusMap = map;
 }
 
-function initUI() {
-  document.getElementById('loginGasUrl').value = state.gasUrl || '';
-  document.getElementById('loginUsername').value = state.username || '';
+function renderAllUI() {
+  const cfg = SLOT_CONFIG[state.slot] || SLOT_CONFIG[1];
+  const elUser = document.getElementById('lblUser');
+  const elDUser = document.getElementById('drawerUser');
+  const elDEvent = document.getElementById('drawerEvent');
+  const elDSlot = document.getElementById('drawerSlot');
+  if (elUser) elUser.textContent = `${state.username} (${state.eventId || '-'})`;
+  if (elDUser) elDUser.textContent = state.username || '-';
+  if (elDEvent) elDEvent.textContent = state.eventId || '-';
+  if (elDSlot) elDSlot.textContent = `Slot ${state.slot} | ${cfg.group}`;
 
-  if (state.loggedIn && state.gasUrl && state.username && state.password) {
-    document.getElementById('loginView').classList.add('hidden');
-    document.getElementById('workView').classList.remove('hidden');
-    rebuildPassStatusMap();
-    renderWorkHeader();
-    if (Array.isArray(state.passes) && state.passes.length > 0) {
-      setBundleReadyUI();
-    } else {
-      pullBundle(true);
+  let approved = 0, inside = 0, outside = 0;
+  (state.passes || []).forEach(p => {
+    if (String(p.approvalStatus || '').toUpperCase() === 'APPROVED') {
+      approved += 1;
+      const code = String(p.shortCode || p.passId || '').toUpperCase();
+      const st = (state.passStatusMap && state.passStatusMap[code]) || p.gateStatus || '';
+      if (st === 'IN') inside += 1;
+      else if (st === 'OUT') outside += 1;
     }
-  } else {
-    document.getElementById('loginView').classList.remove('hidden');
-    document.getElementById('workView').classList.add('hidden');
+  });
+
+  const qLen = Array.isArray(state.queue) ? state.queue.length : 0;
+  const fLen = Array.isArray(state.failedScanIds) ? state.failedScanIds.length : 0;
+
+  const setText = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = String(v); };
+  setText('lblInsideTop', inside);
+  setText('lblQueueTop', qLen);
+  setText('kpiApproved', approved);
+  setText('kpiIn', inside);
+  setText('kpiOut', outside);
+  setText('lblDashQueue', qLen);
+  setText('lblDashFailed', fLen);
+
+  const sched = document.getElementById('scheduleInfo');
+  if (sched) {
+    sched.textContent = `Auto Push: :${cfg.pushMins.map(m => String(m).padStart(2, '0')).join(', :')} | Pull: :${String(cfg.pullMin).padStart(2, '0')} | Max Queue: ${MAX_QUEUE_LIMIT}`;
   }
-  setInterval(schedulerTick, 10000);
+
+  const retryBtn = document.getElementById('btnRetryFailed');
+  if (retryBtn) {
+    retryBtn.classList.toggle('hidden', fLen === 0);
+    retryBtn.textContent = `Retry Failed (${fLen})`;
+  }
+
+  const rList = document.getElementById('serverRadioList');
+  if (rList) {
+    const alerts = Array.isArray(state.radioAlerts) ? state.radioAlerts : [];
+    if (alerts.length === 0) {
+      rList.textContent = 'Koi active radio notice nahi hai.';
+    } else {
+      rList.innerHTML = alerts.map(a =>
+        `<div class="radio-item"><strong>${escHtml(a.senderName || a.senderRole || 'Admin')}</strong>: ${escHtml(a.textNote || (a.hasAudio ? 'Audio notice (Web portal par sunen)' : ''))}</div>`
+      ).join('');
+    }
+  }
+}
+
+function setMode(mode) {
+  currentMode = mode === 'OUT' ? 'OUT' : 'IN';
+  const bIn = document.getElementById('btnModeIn');
+  const bOut = document.getElementById('btnModeOut');
+  if (bIn) bIn.className = currentMode === 'IN' ? 'active-in' : 'secondary';
+  if (bOut) bOut.className = currentMode === 'OUT' ? 'active-out' : 'secondary';
+}
+
+function isDuplicateScanCooldown(keyToken, mode) {
+  const k = `${String(keyToken || '').trim().toUpperCase()}|${mode}`;
+  if (!k || k === '|') return false;
+  const now = Date.now();
+  const prev = recentScanMap.get(k) || 0;
+  return (now - prev) < DUPLICATE_LOCK_MS;
+}
+
+function stampScanCooldown(keyToken, mode) {
+  const k = `${String(keyToken || '').trim().toUpperCase()}|${mode}`;
+  if (k && k !== '|') recentScanMap.set(k, Date.now());
+}
+
+function findMatches(rawQuery) {
+  let q = String(rawQuery || '').trim();
+  if (!q) return { wrongEvent: '', matches: [] };
+  if (q.includes('|')) {
+    const parts = q.split('|');
+    const qrEv = (parts[0] || '').trim();
+    if (qrEv && state.eventId && qrEv !== state.eventId) {
+      return { wrongEvent: qrEv, matches: [] };
+    }
+    q = (parts[2] || parts[1] || parts[0]).trim();
+  }
+  const qUp = q.toUpperCase();
+  const mob10 = normalizeTen(q);
+
+  const exact = (state.passes || []).filter(p =>
+    String(p.shortCode || '').toUpperCase() === qUp ||
+    String(p.passId || '').toUpperCase() === qUp ||
+    (mob10 && normalizeTen(p.mobile || '') === mob10)
+  );
+  if (exact.length > 0) return { wrongEvent: '', matches: exact };
+
+  if (/^\d{4}$/.test(q)) {
+    const byId4 = (state.passes || []).filter(p => String(p.idLast4 || '').trim() === q);
+    return { wrongEvent: '', matches: byId4 };
+  }
+  return { wrongEvent: '', matches: [] };
+}
+
+function handleManualVerify() {
+  getAudioCtx();
+  const input = document.getElementById('codeInput');
+  const val = (input && input.value || '').trim();
+  if (!val) {
+    triggerRedAlert('Khali input — Short Code, 4-digit ID ya Mobile daalein.');
+    return;
+  }
+  processCode(val, false);
+  input.value = '';
+}
+
+function processCode(rawCode, fromCamera) {
+  const fb = document.getElementById('scanFeedback');
+  const ml = document.getElementById('matchList');
+  if (!Array.isArray(state.passes) || state.passes.length === 0) {
+    triggerRedAlert('Pehle Passes data download karein.');
+    return;
+  }
+
+  const rawTrim = String(rawCode || '').trim();
+  if (!rawTrim) {
+    triggerRedAlert('Khali QR / Code.');
+    return;
+  }
+
+  let preToken = rawTrim;
+  if (preToken.includes('|')) {
+    const p = preToken.split('|');
+    preToken = (p[2] || p[1] || preToken).trim();
+  }
+
+  if (isDuplicateScanCooldown(preToken, currentMode)) {
+    triggerRedAlert(`REPEAT SCAN (8s LOCK): ${preToken.toUpperCase()}`);
+    return;
+  }
+
+  const res = findMatches(rawTrim);
+  if (res.wrongEvent) {
+    if (ml) ml.classList.add('hidden');
+    triggerRedAlert(`DOOSRE EVENT KA PASS (${res.wrongEvent})`, 'Doosre event ka pass hai');
+    return;
+  }
+
+  const matches = res.matches;
+  if (matches.length === 0) {
+    if (ml) ml.classList.add('hidden');
+    triggerRedAlert(`PASS NAHI MILA: "${preToken}" (${currentMode})`, 'Pass nahi mila');
+    return;
+  }
+
+  if (matches.length > 1) {
+    if (ml) {
+      ml.classList.remove('hidden');
+      ml.innerHTML = `<strong>${matches.length} passes mile — Short Code ya Mobile dalein:</strong><br>` +
+        matches.slice(0, 8).map(m => `• <strong>${escHtml(m.shortCode)}</strong> - ${escHtml(m.fullName)} (${escHtml(m.district || '')})`).join('<br>');
+    }
+    triggerRedAlert(`EK SE ZYADA MATCH (${matches.length}) — Short Code dalein`);
+    return;
+  }
+
+  const chosen = matches[0];
+  const codeKey = String(chosen.shortCode || chosen.passId || '').toUpperCase();
+  if (isDuplicateScanCooldown(codeKey, currentMode)) {
+    triggerRedAlert(`REPEAT SCAN (8s LOCK): ${codeKey}`);
+    return;
+  }
+
+  if (String(chosen.approvalStatus || '').toUpperCase() !== 'APPROVED') {
+    if (ml) ml.classList.add('hidden');
+    triggerRedAlert(`PASS APPROVED NAHI HAI (${chosen.approvalStatus}): ${codeKey}`, 'Pass approved nahi hai');
+    return;
+  }
+
+  stampScanCooldown(preToken, currentMode);
+  stampScanCooldown(codeKey, currentMode);
+
+  const prevMode = (state.passStatusMap && state.passStatusMap[codeKey]) || '';
+  let flag = 'OK';
+  if (currentMode === 'IN' && prevMode === 'IN') flag = 'DOUBLE_IN';
+  else if (currentMode === 'OUT' && prevMode === 'OUT') flag = 'DOUBLE_OUT';
+  else if (currentMode === 'OUT' && prevMode !== 'IN') flag = 'OUT_WITHOUT_IN';
+
+  const entry = {
+    clientScanId: 'APK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    query: chosen.shortCode || chosen.passId || preToken,
+    matchedCode: codeKey,
+    mode: currentMode,
+    flag: flag,
+    clientTs: new Date().toISOString()
+  };
+
+  state.queue = Array.isArray(state.queue) ? state.queue : [];
+  state.queue.push(entry);
+  state.passStatusMap = state.passStatusMap || {};
+  state.passStatusMap[codeKey] = currentMode;
+  chosen.gateStatus = currentMode;
+  saveState();
+  renderAllUI();
+  if (ml) ml.classList.add('hidden');
+
+  const label = chosen.fullName || codeKey;
+  if (flag === 'DOUBLE_IN') {
+    triggerRedAlert(`DOUBLE IN: ${label} (${codeKey}) pahle se andar hain!`, `${label} pahle se andar hain`);
+  } else if (flag === 'DOUBLE_OUT') {
+    triggerRedAlert(`DOUBLE OUT: ${label} (${codeKey}) pahle se bahar hain!`, `${label} pahle se bahar hain`);
+  } else if (flag === 'OUT_WITHOUT_IN') {
+    triggerRedAlert(`OUT WITHOUT IN: ${label} (${codeKey}) ki IN entry nahi mili!`, `${label} ki in entry nahi mili`);
+  } else {
+    playOkBeep();
+    vibratePattern([90]);
+    showStatus(fb, 'ok', `✅ ${currentMode} OK: ${label} (${codeKey})`);
+  }
+
+  if (state.queue.length >= MAX_QUEUE_LIMIT) {
+    pushQueueToServer('300-log limit');
+  }
+}
+
+async function toggleCamera() {
+  getAudioCtx();
+  if (camRunning) { await stopCamera(); return; }
+  if (!window.Html5Qrcode) {
+    triggerRedAlert('Local QR scanner library load nahi hui.');
+    return;
+  }
+  const wrap = document.getElementById('reader-wrap');
+  wrap.style.display = 'block';
+  html5QrCode = html5QrCode || new Html5Qrcode('reader');
+  try {
+    await html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 12, qrbox: { width: 250, height: 250 } },
+      (txt) => processCode(txt, true),
+      () => {}
+    );
+    camRunning = true;
+    torchOn = false;
+    document.getElementById('btnCamToggle').textContent = '⏹️ Camera Active';
+  } catch (err) {
+    wrap.style.display = 'none';
+    triggerRedAlert('Camera error: ' + (err && err.message ? err.message : err));
+  }
+}
+
+async function stopCamera() {
+  if (html5QrCode && camRunning) {
+    try { await html5QrCode.stop(); } catch (_) {}
+  }
+  camRunning = false;
+  torchOn = false;
+  const wrap = document.getElementById('reader-wrap');
+  if (wrap) wrap.style.display = 'none';
+  const btn = document.getElementById('btnCamToggle');
+  if (btn) btn.textContent = '📷 Camera QR';
+  const tBtn = document.getElementById('btnTorch');
+  if (tBtn) tBtn.textContent = '🔦 Torch';
+}
+
+async function toggleTorch() {
+  const fb = document.getElementById('scanFeedback');
+  if (!html5QrCode || !camRunning) {
+    showStatus(fb, 'warn', 'Torch ke liye pehle Camera QR chalu karein.');
+    return;
+  }
+  try {
+    torchOn = !torchOn;
+    await html5QrCode.applyVideoConstraints({ advanced: [{ torch: torchOn }] });
+    document.getElementById('btnTorch').textContent = torchOn ? '🔦 Torch ON' : '🔦 Torch';
+  } catch (_) {
+    torchOn = false;
+    showStatus(fb, 'warn', 'Is phone ke WebView mein Torch support nahi mila.');
+  }
+}
+
+async function handleFileScan(event) {
+  const file = event && event.target && event.target.files && event.target.files[0];
+  if (!file || !window.Html5Qrcode) return;
+  const temp = html5QrCode || new Html5Qrcode('reader');
+  try {
+    const res = await temp.scanFile(file, true);
+    processCode(res, false);
+  } catch (_) {
+    triggerRedAlert('Photo mein QR code nahi mila.');
+  } finally {
+    event.target.value = '';
+  }
+}
+
+async function postGas(payload) {
+  const res = await fetch(state.gasUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}
+
+async function reloginForToken() {
+  if (!state.gasUrl || !state.username || !state.password) return null;
+  try {
+    const d = await postGas({ action: 'login', username: state.username, password: state.password });
+    if (d && d.success && d.token && d.user && d.user.role === 'GATEMAN') {
+      state.token = d.token;
+      saveState();
+      return d;
+    }
+  } catch (_) {}
+  return null;
 }
 
 async function handleLogin() {
+  getAudioCtx();
   const gasUrl = document.getElementById('loginGasUrl').value.trim();
   const username = document.getElementById('loginUsername').value.trim();
   const password = document.getElementById('loginPassword').value;
@@ -642,7 +723,7 @@ async function handleLogin() {
 
   const btn = document.getElementById('btnLogin');
   btn.disabled = true;
-  showStatus(st, 'warn', 'Login verify karke event data download ho raha hai...');
+  showStatus(st, 'warn', 'Login verify karke passes download ho rahe hain...');
 
   try {
     const res = await fetch(gasUrl, {
@@ -653,89 +734,42 @@ async function handleLogin() {
     const data = await res.json();
     if (!data || !data.success || !data.user) {
       showStatus(st, 'err', (data && data.message) || 'Login fail ho gaya.');
-      btn.disabled = false;
+      return;
+    }
+    if (data.user.role !== 'GATEMAN') {
+      showStatus(st, 'err', `Yeh Gateman APK hai — ${data.user.role} ID yahan allowed nahi.`);
       return;
     }
 
     const bundle = data.initialBundle || {};
-    const passes = Array.isArray(bundle.passes) ? bundle.passes : [];
-    const evId = data.user.eventId || (data.events && data.events[0] && data.events[0].eventId) || '';
-
     state.loggedIn = true;
     state.gasUrl = gasUrl;
     state.username = data.user.username || username;
     state.password = password;
     state.token = data.token || '';
-    state.eventId = evId;
+    state.eventId = data.user.eventId || data.defaultEventId || '';
     state.slot = inferSlotFromUsername(state.username);
-    state.passes = passes;
+    state.passes = Array.isArray(bundle.passes) ? bundle.passes : [];
+    state.radioAlerts = Array.isArray(bundle.radioAlerts) ? bundle.radioAlerts : [];
     state.bundleVersion = new Date().toISOString();
     rebuildPassStatusMap();
     saveState();
 
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('workView').classList.remove('hidden');
-    renderWorkHeader();
+    renderAllUI();
 
-    if (passes.length > 0) {
-      setBundleReadyUI();
+    const bar = document.getElementById('bundleBar');
+    if (state.passes.length > 0) {
+      showStatus(bar, 'ok', `Data Ready: ${state.passes.length} passes loaded (${state.bundleVersion.slice(0, 16)})`);
     } else {
-      setBundleEmptyUI('Event ke liye 0 passes mile. Passes_Data sheet check karein.');
+      showStatus(bar, 'warn', 'Event mein abhi 0 passes hain. Passes banne par Pull karein.');
     }
   } catch (err) {
-    showStatus(st, 'err', 'Network/Server error: ' + err.message);
+    showStatus(st, 'err', 'Network/Server error: ' + (err && err.message ? err.message : err));
   } finally {
     btn.disabled = false;
   }
-}
-
-function renderWorkHeader() {
-  const cfg = SLOT_CONFIG[state.slot] || SLOT_CONFIG[1];
-  document.getElementById('lblUser').textContent = `${state.username} (${state.eventId || '-'})`;
-  document.getElementById('lblSlot').textContent = `Slot ${state.slot} | ${cfg.group}`;
-  document.getElementById('lblQueue').textContent = String(state.queue.length);
-  document.getElementById('scheduleInfo').textContent =
-    `Push: :${cfg.pushMins.map(m => String(m).padStart(2, '0')).join(', :')} | Pull: :${String(cfg.pullMin).padStart(2, '0')} | Limit: 300`;
-}
-
-function setBundleReadyUI() {
-  const bar = document.getElementById('bundleBar');
-  showStatus(bar, 'ok', `Data Ready: ${state.passes.length} passes loaded (${state.bundleVersion.slice(0, 16)})`);
-  document.getElementById('scannerCard').classList.remove('hidden');
-}
-
-function setBundleEmptyUI(msg) {
-  const bar = document.getElementById('bundleBar');
-  showStatus(bar, 'err', msg || 'Data download nahi hua.');
-  document.getElementById('scannerCard').classList.add('hidden');
-}
-
-function drainWaitingTask() {
-  if (!waitingTask || isBusy) return;
-  const next = waitingTask;
-  waitingTask = null;
-  setTimeout(() => {
-    if (next === 'PULL') pullBundle(false);
-    else if (next === 'PUSH') pushQueueToServer('waiting-queue');
-  }, 1500);
-}
-
-async function ensureValidToken() {
-  if (state.token) return true;
-  try {
-    const res = await fetch(state.gasUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'login', username: state.username, password: state.password })
-    });
-    const d = await res.json();
-    if (d && d.success && d.token) {
-      state.token = d.token;
-      saveState();
-      return true;
-    }
-  } catch (_) {}
-  return false;
 }
 
 async function pullBundle(isInitial) {
@@ -743,47 +777,35 @@ async function pullBundle(isInitial) {
   if (isBusy) { waitingTask = 'PULL'; return; }
   isBusy = true;
   const bar = document.getElementById('bundleBar');
-  showStatus(bar, 'warn', isInitial ? 'Data download ho raha hai...' : 'Hourly data update ho raha hai...');
+  showStatus(bar, 'warn', isInitial ? 'Data download ho raha hai...' : 'Latest passes update ho rahe hain...');
 
   try {
-    await ensureValidToken();
-    const res = await fetch(state.gasUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'bundle', token: state.token, eventId: state.eventId })
-    });
-    let data = await res.json();
-    if (data && data.sessionExpired) {
-      const relog = await fetch(state.gasUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'login', username: state.username, password: state.password })
-      });
-      const rData = await relog.json();
-      if (rData && rData.success && rData.initialBundle) {
-        state.token = rData.token || state.token;
-        data = Object.assign({ success: true }, rData.initialBundle);
+    let data = await postGas({ action: 'bundle', token: state.token, eventId: state.eventId });
+    if (!data || !data.success || data.sessionExpired) {
+      const relog = await reloginForToken();
+      if (relog && relog.initialBundle) {
+        data = Object.assign({ success: true }, relog.initialBundle);
       }
     }
 
-    if (data && data.success && Array.isArray(data.passes) && data.passes.length > 0) {
+    if (data && data.success && Array.isArray(data.passes)) {
       state.passes = data.passes;
+      if (Array.isArray(data.radioAlerts)) state.radioAlerts = data.radioAlerts;
       state.bundleVersion = new Date().toISOString();
       rebuildPassStatusMap();
       saveState();
-      setBundleReadyUI();
+      renderAllUI();
+      showStatus(bar, 'ok', `Data Ready: ${state.passes.length} passes (${new Date().toLocaleTimeString()})`);
     } else if (state.passes.length > 0) {
       showStatus(bar, 'warn', `Purana data active (${state.passes.length} passes).`);
-      document.getElementById('scannerCard').classList.remove('hidden');
     } else {
-      setBundleEmptyUI((data && data.message) || '0 passes mile.');
+      showStatus(bar, 'err', (data && data.message) || 'Passes load nahi hue.');
     }
   } catch (err) {
     if (state.passes.length > 0) {
-      showStatus(bar, 'warn', `Offline/Network issue. Purana data active (${state.passes.length} passes).`);
-      document.getElementById('scannerCard').classList.remove('hidden');
+      showStatus(bar, 'warn', `Offline mode — ${state.passes.length} cached passes active.`);
     } else {
-      setBundleEmptyUI('Data load error: ' + err.message);
+      showStatus(bar, 'err', 'Data load error: ' + (err && err.message ? err.message : err));
     }
   } finally {
     isBusy = false;
@@ -791,256 +813,109 @@ async function pullBundle(isInitial) {
   }
 }
 
-function setMode(mode) {
-  currentMode = mode;
-  document.getElementById('btnModeIn').className = mode === 'IN' ? 'active-mode' : 'secondary';
-  document.getElementById('btnModeOut').className = mode === 'OUT' ? 'active-mode' : 'secondary';
-}
+async function pushQueueToServer(reason) {
+  if (!state.loggedIn || !Array.isArray(state.queue) || state.queue.length === 0) return true;
+  if (isBusy) { waitingTask = 'PUSH'; return false; }
+  isBusy = true;
 
-function findMatches(rawQuery) {
-  let q = String(rawQuery || '').trim();
-  if (!q) return [];
-  if (q.includes('|')) {
-    const parts = q.split('|');
-    q = (parts[2] || parts[1] || parts[0]).trim();
-  }
-  const qUp = q.toUpperCase();
-  const digits = q.replace(/\D/g, '');
-
-  const exact = state.passes.filter(p =>
-    String(p.shortCode || '').toUpperCase() === qUp ||
-    String(p.passId || '').toUpperCase() === qUp ||
-    (digits.length === 10 && String(p.mobile || '').replace(/\D/g, '') === digits)
-  );
-  if (exact.length > 0) return exact;
-
-  if (/^\d{4}$/.test(q)) {
-    return state.passes.filter(p => String(p.idLast4 || '').trim() === q);
-  }
-  return state.passes.filter(p => String(p.shortCode || '').toUpperCase().endsWith(qUp));
-}
-
-function handleManualVerify() {
-  playBeep(960, 140);
-  const __fb = document.getElementById('scanFeedback');
-  if (__fb && typeof showStatus === 'function') showStatus(__fb, 'ok', 'Scanned - 8s cooldown active');
-  playBeep(920, 120);
-  const input = document.getElementById('codeInput');
-  const val = input.value.trim();
-  if (!val) {
-    showStatus(document.getElementById('scanFeedback'), 'err', 'Code, 4-digit ID ya mobile daalein.');
-    return;
-  }
-  processCode(val, false);
-  input.value = '';
-}
-
-function processCode(rawCode, fromCamera) {
-  if (!Array.isArray(state.passes) || state.passes.length === 0) {
-    showStatus(document.getElementById('scanFeedback'), 'err', 'Pehle data download karein.');
-    return;
-  }
-  if (fromCamera) {
-    const k = `${currentMode}:${rawCode}`;
-    if (k === lastScanKey && (Date.now() - lastScanAt) < 2800) return;
-    lastScanKey = k;
-    lastScanAt = Date.now();
-  }
-
-  const matches = findMatches(rawCode);
+  const batch = state.queue.slice(0, 60);
+  const syncedIds = [];
+  const failedIds = [];
   const fb = document.getElementById('scanFeedback');
-  const ml = document.getElementById('matchList');
+  const syncMsg = document.getElementById('syncMsg');
 
-  if (matches.length === 0) {
-    ml.classList.add('hidden');
-    showStatus(fb, 'err', `Pass nahi mila: "${rawCode}" (${currentMode})`);
-    return;
-  }
-  if (matches.length > 1 && /^\d{4}$/.test(String(rawCode).trim())) {
-    ml.classList.remove('hidden');
-    ml.innerHTML = `<strong>4-digit ID par ${matches.length} passes mile:</strong><br>` +
-      matches.slice(0, 8).map(m => `• ${m.shortCode} - ${m.fullName || ''} (${m.gateStatus || 'NEW'})`).join('<br>');
-    showStatus(fb, 'warn', `Ek se zyada match (${matches.length}). Short Code ya Mobile daalein.`);
-    return;
-  }
-
-  const chosen = matches[0];
-  const codeKey = chosen.shortCode || chosen.passId;
-  if (String(chosen.approvalStatus || '').toUpperCase() !== 'APPROVED') {
-    showStatus(fb, 'err', `Pass Approved nahi hai (${chosen.approvalStatus}): ${codeKey}`);
-    return;
-  }
-
-  const prevMode = (state.passStatusMap && state.passStatusMap[codeKey]) || '';
-  let flag = 'OK';
-  if (currentMode === 'IN' && prevMode === 'IN') flag = 'DOUBLE_IN';
-  else if (currentMode === 'OUT' && prevMode !== 'IN') flag = prevMode === 'OUT' ? 'DOUBLE_OUT' : 'OUT_WITHOUT_IN';
-
-  const clientScanId = 'APK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-  const entry = {
-    clientScanId: clientScanId,
-    query: chosen.shortCode || chosen.passId || rawCode,
-    matchedCode: codeKey,
-    mode: currentMode,
-    flag: flag,
-    clientTs: new Date().toISOString()
-  };
-
-  state.queue.push(entry);
-  state.passStatusMap = state.passStatusMap || {};
-  state.passStatusMap[codeKey] = currentMode;
-  chosen.gateStatus = currentMode;
-  saveState();
-  renderWorkHeader();
-  ml.classList.add('hidden');
-
-  const personLabel = chosen.fullName || codeKey;
-      if (flag === 'DOUBLE_IN') {
-        const alertMsg = `DOUBLE_IN: ${personLabel} Bhai pahle se andar hai bata rhe h`;
-        playAlertTone('warn');
-        vibratePattern([220, 80, 220]);
-        speakAlert(`${personLabel} Bhai pahle se andar hai bata rhe h`);
-        showStatus(fb, 'err', alertMsg);
-      } else if (flag === 'DOUBLE_OUT') {
-        const alertMsg = `DOUBLE_OUT: ${personLabel} Bhai pahle se bahar hai bata rhe h`;
-        playAlertTone('warn');
-        vibratePattern([220, 80, 220]);
-        speakAlert(`${personLabel} Bhai pahle se bahar hai bata rhe h`);
-        showStatus(fb, 'err', alertMsg);
-      } else if (flag === 'OUT_WITHOUT_IN') {
-        const alertMsg = `OUT_WITHOUT_IN: ${personLabel} Bhai pahle se bahar hai bata rhe h`;
-        playAlertTone('warn');
-        vibratePattern([200, 80, 200]);
-        speakAlert(`${personLabel} Bhai pahle se bahar hai bata rhe h`);
-        showStatus(fb, 'err', alertMsg);
-      } else {
-        playAlertTone('ok');
-        vibratePattern([90]);
-        showStatus(fb, 'ok', `${currentMode} OK: ${personLabel} (${codeKey})`);
+  try {
+    if (!state.token) await reloginForToken();
+    for (let i = 0; i < batch.length; i++) {
+      const item = batch[i];
+      const pTxt = `Syncing ${i + 1} / ${batch.length}...`;
+      if (syncMsg) syncMsg.textContent = pTxt;
+      if (fb) showStatus(fb, 'warn', pTxt);
+      try {
+        let d = await postGas({
+          action: 'scan',
+          token: state.token,
+          scanPayload: { query: item.query, mode: item.mode, clientScanId: item.clientScanId }
+        });
+        if (d && (d.sessionExpired || d.title === 'Unauthorized Gate')) {
+          const ok = await reloginForToken();
+          if (ok) {
+            d = await postGas({
+              action: 'scan',
+              token: state.token,
+              scanPayload: { query: item.query, mode: item.mode, clientScanId: item.clientScanId }
+            });
+          }
+        }
+        if (d && (d.success || d.sound === 'DUPLICATE')) {
+          syncedIds.push(item.clientScanId);
+        } else {
+          failedIds.push(item.clientScanId);
+        }
+      } catch (_) {
+        failedIds.push(item.clientScanId);
       }
-      renderInsideCount();
+    }
 
-  if (state.queue.length >= MAX_QUEUE_LIMIT) {
-    pushQueueToServer('300-log limit');
+    if (syncedIds.length > 0) {
+      const done = new Set(syncedIds);
+      state.queue = state.queue.filter(q => !done.has(q.clientScanId));
+      state.lastPushAt = Date.now();
+    }
+    state.failedScanIds = failedIds;
+    saveState();
+    renderAllUI();
+
+    const summary = `Sync (${reason}): OK ${syncedIds.length}, Fail ${failedIds.length}, Pending ${state.queue.length}`;
+    if (syncMsg) syncMsg.textContent = summary;
+    if (fb) showStatus(fb, failedIds.length === 0 ? 'ok' : 'warn', summary);
+    if (state.queue.length >= 60 && failedIds.length === 0) waitingTask = 'PUSH';
+    return state.queue.length === 0;
+  } finally {
+    isBusy = false;
+    drainWaitingTask();
   }
 }
 
-async function toggleCamera() {
-  if (camRunning) { await stopCamera(); return; }
-  if (!window.Html5Qrcode) {
-    showStatus(document.getElementById('scanFeedback'), 'err', 'Scanner library load nahi hui.');
+async function uploadDataNow() {
+  if (!state.queue || state.queue.length === 0) {
+    showStatus(document.getElementById('scanFeedback'), 'ok', 'Upload ke liye koi pending data nahi hai.');
+    return true;
+  }
+  return pushQueueToServer('manual-menu');
+}
+
+function manualPushWithAuth() {
+  const msg = document.getElementById('syncMsg');
+  const p = prompt('Manual push ke liye Password daalein:');
+  if (!p || p !== state.password) {
+    if (msg) msg.textContent = 'Galat password.';
     return;
   }
-  document.getElementById('reader-wrap').style.display = 'block';
-  html5QrCode = html5QrCode || new Html5Qrcode('reader');
-  try {
-    await html5QrCode.start(
-      { facingMode: 'environment' },
-      { fps: 12, qrbox: { width: 280, height: 280 } },
-      (txt) => processCode(txt, true),
-      () => {}
-    );
-    camRunning = true;
-    document.getElementById('btnCamToggle').textContent = 'Camera Active';
-  } catch (err) {
-    document.getElementById('reader-wrap').style.display = 'none';
-    showStatus(document.getElementById('scanFeedback'), 'err', 'Camera error: ' + err.message);
+  const elapsed = Date.now() - (state.lastPushAt || 0);
+  if (state.queue.length < MAX_QUEUE_LIMIT && elapsed < MANUAL_COOLDOWN_MS) {
+    if (msg) msg.textContent = `15-min cooldown active (${Math.ceil((MANUAL_COOLDOWN_MS - elapsed) / 60000)} min baaki).`;
+    return;
   }
+  pushQueueToServer('manual-15m');
 }
 
-async function stopCamera() {
-  if (html5QrCode && camRunning) {
-    try { await html5QrCode.stop(); } catch (_) {}
-  }
-  camRunning = false;
-  document.getElementById('reader-wrap').style.display = 'none';
-  document.getElementById('btnCamToggle').textContent = 'Camera QR';
-}
-
-async function handleFileScan(event) {
-  const file = event.target.files && event.target.files[0];
-  if (!file || !window.Html5Qrcode) return;
-  const temp = html5QrCode || new Html5Qrcode('reader');
-  try {
-    const res = await temp.scanFile(file, true);
-    processCode(res, false);
-  } catch (_) {
-    showStatus(document.getElementById('scanFeedback'), 'err', 'Image mein QR nahi mila.');
-  } finally {
-    event.target.value = '';
-  }
+async function retryFailedQueue() {
+  if (!Array.isArray(state.failedScanIds) || state.failedScanIds.length === 0) return;
+  const fSet = new Set(state.failedScanIds);
+  const failed = (state.queue || []).filter(q => fSet.has(q.clientScanId));
+  const rest = (state.queue || []).filter(q => !fSet.has(q.clientScanId));
+  state.queue = failed.concat(rest);
+  state.failedScanIds = [];
+  saveState();
+  renderAllUI();
+  await pushQueueToServer('retry-failed');
 }
 
 function isNearPullWindow(nowDate, slot) {
   const cfg = SLOT_CONFIG[slot] || SLOT_CONFIG[1];
   const min = nowDate.getMinutes();
   return Math.abs(min - cfg.pullMin) <= 2 || Math.abs(min - 60 - cfg.pullMin) <= 2;
-}
-
-async function pushQueueToServer(reason) {
-  if (!state.loggedIn || state.queue.length === 0) return;
-  if (isBusy) { waitingTask = 'PUSH'; return; }
-  isBusy = true;
-
-  const syncedIds = [];
-  const batch = state.queue.slice(0, 60);
-
-  try {
-    await ensureValidToken();
-    const totalSyncCount = batch.length;
-      const failedIds = [];
-      const fbSync = document.getElementById('scanFeedback');
-      const adminMsgSync = document.getElementById('adminMsg');
-      for (let i = 0; i < totalSyncCount; i++) {
-        const item = batch[i];
-        const progText = `Syncing ${i + 1} / ${totalSyncCount}...`;
-        if (adminMsgSync) adminMsgSync.textContent = progText;
-        if (fbSync) showStatus(fbSync, 'warn', progText);
-        try {
-          const res = await fetch(state.gasUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: 'scan',
-              token: state.token,
-              scanPayload: {
-                query: item.query,
-                mode: item.mode,
-                clientScanId: item.clientScanId
-              }
-            })
-          });
-          const d = await res.json();
-          if (d && (d.success || d.sound === 'DUPLICATE')) {
-            syncedIds.push(item.clientScanId);
-          } else {
-            failedIds.push(item.clientScanId);
-          }
-        } catch (_) {
-          failedIds.push(item.clientScanId);
-        }
-        const doneProg = `Syncing ${i + 1} / ${totalSyncCount} (OK: ${syncedIds.length}, Fail: ${failedIds.length})`;
-        if (adminMsgSync) adminMsgSync.textContent = doneProg;
-      }
-      state.failedScanIds = failedIds;
-      updateRetryFailedButton();
-
-    if (syncedIds.length > 0) {
-      const done = new Set(syncedIds);
-      state.queue = state.queue.filter(q => !done.has(q.clientScanId));
-      state.lastPushAt = Date.now();
-      saveState();
-      renderWorkHeader();
-      const adminMsg = document.getElementById('adminMsg');
-      if (adminMsg) adminMsg.textContent = `Synced (${reason}): ${syncedIds.length} logs at ${new Date().toLocaleTimeString()}`;
-      if (state.queue.length >= 60) waitingTask = 'PUSH';
-    }
-  } catch (_) {
-    // Keep remaining logs safely in local queue
-  } finally {
-    isBusy = false;
-    drainWaitingTask();
-  }
 }
 
 function schedulerTick() {
@@ -1061,89 +936,33 @@ function schedulerTick() {
     pullBundle(false);
     return;
   }
-
   if (state.queue.length >= MAX_QUEUE_LIMIT && !isNearPullWindow(now, state.slot)) {
     pushQueueToServer('300-log limit');
     return;
   }
-
   if (state.queue.length > 0 && cfg.pushMins.includes(minute) && !isNearPullWindow(now, state.slot)) {
     pushQueueToServer('slot schedule');
   }
 }
 
-function toggleAdminPanel() {
-  document.getElementById('adminPanel').classList.toggle('hidden');
-}
-
-function manualPushWithAuth() {
-  const adminMsg = document.getElementById('adminMsg');
-  const p = prompt('Manual push ke liye Password daalein:');
-  if (!p || p !== state.password) {
-    adminMsg.textContent = 'Galat password.';
-    return;
-  }
-  const elapsed = Date.now() - (state.lastPushAt || 0);
-  if (state.queue.length < MAX_QUEUE_LIMIT && elapsed < MANUAL_COOLDOWN_MS) {
-    adminMsg.textContent = `15-min cooldown active (${Math.ceil((MANUAL_COOLDOWN_MS - elapsed) / 60000)} min baaki).`;
-    return;
-  }
-  pushQueueToServer('manual');
-}
-
-function forcePullNow() {
-  const p = prompt('Data update ke liye Password daalein:');
-  if (!p || p !== state.password) {
-    document.getElementById('adminMsg').textContent = 'Galat password.';
-    return;
-  }
-  pullBundle(false);
-}
-
-function toggleSideRadioList() {
-  const el = document.getElementById('sideRadioDrawerList');
-  if (el) el.classList.toggle('hidden');
-}
-
-async function uploadDataNow() {
-  if (!state.queue || state.queue.length === 0) {
-    const fb = document.getElementById('scanFeedback');
-    if (fb) showStatus(fb, 'ok', 'Upload karne ke liye koi pending data nahi hai.');
-    return true;
-  }
-  await pushQueueToServer('menu-upload');
-  return !state.queue || state.queue.length === 0;
-}
-
-function handleVoiceNoteUpload(event) {
-  const file = event && event.target && event.target.files && event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function() {
-    state.radioNotes = state.radioNotes || [];
-    state.radioNotes.unshift({
-      id: 'vn_' + Date.now(),
-      title: file.name,
-      audioUrl: reader.result,
-      createdAt: new Date().toLocaleTimeString()
-    });
-    if (typeof saveState === 'function') saveState();
-    if (typeof renderRadioList === 'function') renderRadioList();
-    const listEl = document.getElementById('sideRadioDrawerList');
-    if (listEl) listEl.classList.remove('hidden');
-  };
-  reader.readAsDataURL(file);
-  event.target.value = '';
+function drainWaitingTask() {
+  if (!waitingTask || isBusy) return;
+  const next = waitingTask;
+  waitingTask = null;
+  setTimeout(() => {
+    if (next === 'PULL') pullBundle(false);
+    else if (next === 'PUSH') pushQueueToServer('waiting');
+  }, 1500);
 }
 
 async function logout() {
-  stopCamera();
+  await stopCamera();
   if (state.queue && state.queue.length > 0) {
-    const ok = confirm('Logout karne se pehle pending data upload karna zaroori hai. Kya abhi data upload karein?');
+    const ok = confirm(`Logout se pehle ${state.queue.length} pending scans upload karna zaroori hai. Abhi upload karein?`);
     if (!ok) return;
     await pushQueueToServer('pre-logout');
     if (state.queue && state.queue.length > 0) {
-      alert('Data upload poora nahi ho paya. Kripya internet check karke dobara koshish karein.');
+      alert('Pending data upload nahi ho paya. Internet check karke dobara koshish karein.');
       return;
     }
   }
@@ -1154,105 +973,25 @@ async function logout() {
   location.reload();
 }
 
+function initUI() {
+  document.getElementById('loginGasUrl').value = state.gasUrl || '';
+  document.getElementById('loginUsername').value = state.username || '';
 
-let __lastBeepCtx = null;
-function playBeep(freq = 880, durationMs = 140) {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!__lastBeepCtx) __lastBeepCtx = new AudioCtx();
-    if (__lastBeepCtx.state === 'suspended') __lastBeepCtx.resume();
-    const osc = __lastBeepCtx.createOscillator();
-    const gain = __lastBeepCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.18, __lastBeepCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, __lastBeepCtx.currentTime + durationMs / 1000);
-    osc.connect(gain);
-    gain.connect(__lastBeepCtx.destination);
-    osc.start();
-    osc.stop(__lastBeepCtx.currentTime + durationMs / 1000);
-  } catch (_) {}
-}
-
-const __recentScanMap = new Map();
-function isDuplicateScanCooldown(codeOrId, mode, windowMs = 8000) {
-  const key = `${String(codeOrId || '').trim().toUpperCase()}|${String(mode || '').toUpperCase()}`;
-  if (!key || key === '|') return false;
-  const now = Date.now();
-  const prev = __recentScanMap.get(key) || 0;
-  if (now - prev < windowMs) return true;
-  __recentScanMap.set(key, now);
-  return false;
-}
-
-
-function playAlertBeep() {
-  playBeep(260, 180);
-  setTimeout(() => playBeep(220, 220), 190);
-}
-
-function triggerRedAlert(message) {
-  playAlertBeep();
-  const fb = document.getElementById('scanFeedback');
-  const readerWrap = document.getElementById('reader-wrap') || document.getElementById('scannerCard');
-  if (fb) {
-    fb.textContent = message || 'ALERT: Duplicate / Invalid Scan';
-    fb.style.background = '#dc2626';
-    fb.style.color = '#ffffff';
-    fb.style.border = '2px solid #991b1b';
-    fb.style.fontWeight = '700';
-  }
-  if (readerWrap) {
-    readerWrap.style.boxShadow = '0 0 0 6px rgba(220, 38, 38, 0.85)';
-    readerWrap.style.border = '3px solid #dc2626';
-  }
-  document.body.style.boxShadow = 'inset 0 0 0 10px rgba(220, 38, 38, 0.75)';
-  setTimeout(() => {
-    if (readerWrap) {
-      readerWrap.style.boxShadow = '';
-      readerWrap.style.border = '';
+  if (state.loggedIn && state.gasUrl && state.username && state.password) {
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('workView').classList.remove('hidden');
+    rebuildPassStatusMap();
+    renderAllUI();
+    if (Array.isArray(state.passes) && state.passes.length > 0) {
+      showStatus(document.getElementById('bundleBar'), 'ok', `Data Ready: ${state.passes.length} passes (${(state.bundleVersion || '').slice(0, 16)})`);
+    } else {
+      pullBundle(true);
     }
-    document.body.style.boxShadow = '';
-    if (fb) {
-      fb.style.background = '';
-      fb.style.color = '';
-      fb.style.border = '';
-      fb.style.fontWeight = '';
-    }
-  }, 1800);
-}
-
-const __lastPassModeMap = new Map();
-function checkScanAlertCondition(codeOrId, mode) {
-  const cleanCode = String(codeOrId || '').trim().toUpperCase();
-  const cleanMode = String(mode || '').trim().toUpperCase();
-  if (!cleanCode) {
-    triggerRedAlert('GALAT / KHALI CODE');
-    return true;
+  } else {
+    document.getElementById('loginView').classList.remove('hidden');
+    document.getElementById('workView').classList.add('hidden');
   }
-  if (typeof isDuplicateScanCooldown === 'function' && isDuplicateScanCooldown(cleanCode, cleanMode, 8000)) {
-    triggerRedAlert('REPEAT SCAN (8s LOCK): ' + cleanCode);
-    return true;
-  }
-  const prevMode = __lastPassModeMap.get(cleanCode);
-  if (prevMode && prevMode === cleanMode) {
-    __lastPassModeMap.set(cleanCode, cleanMode);
-    triggerRedAlert('DOUBLE ' + cleanMode + ' ALERT: ' + cleanCode);
-    return true;
-  }
-  __lastPassModeMap.set(cleanCode, cleanMode);
-  return false;
-}
-
-
-const APK_UPDATE_URL = 'https://github.com/softwarepropertydepartment/gateman-offline-apk/releases/download/Latest/gateman-latest.apk';
-function openApkUpdateLink() {
-  try {
-    window.open(APK_UPDATE_URL, '_blank', 'noopener,noreferrer');
-  } catch (_) {
-    window.location.href = APK_UPDATE_URL;
-  }
+  setInterval(schedulerTick, 10000);
 }
 
 window.addEventListener('DOMContentLoaded', initUI);
