@@ -442,6 +442,7 @@ renderWorkHeader = function() {
             <input id="voiceUploadInput" type="file" accept="audio/*" style="display:none;" onchange="handleVoiceNoteUpload(event)" />
           </label>
           <button class="secondary" onclick="toggleSideMenu(false);toggleAdminPanel();">Internal / Sync Controls</button>
+          <button class="secondary" onclick="toggleSideMenu(false);openApkUpdateLink();">Update APK</button>
           <button class="danger" onclick="toggleSideMenu(false);logout();">Logout</button>
         </div>
       </aside>
@@ -1242,6 +1243,16 @@ function checkScanAlertCondition(codeOrId, mode) {
   }
   __lastPassModeMap.set(cleanCode, cleanMode);
   return false;
+}
+
+
+const APK_UPDATE_URL = 'https://github.com/softwarepropertydepartment/gateman-offline-apk/releases/download/Latest/gateman-latest.apk';
+function openApkUpdateLink() {
+  try {
+    window.open(APK_UPDATE_URL, '_blank', 'noopener,noreferrer');
+  } catch (_) {
+    window.location.href = APK_UPDATE_URL;
+  }
 }
 
 window.addEventListener('DOMContentLoaded', initUI);
