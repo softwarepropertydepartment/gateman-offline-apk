@@ -14,12 +14,17 @@ let radioNotes = [];
 let currentRadioAudio = null;
 
 function toggleSideMenu(open) {
-  const drawer = document.getElementById('sideMenuDrawer');
-  const backdrop = document.getElementById('sideMenuBackdrop');
-  const uEl = document.getElementById('drawerUser');
-  if (uEl && state) uEl.textContent = `${state.username || '-'} (${state.eventId || '-'})`;
-  if (drawer) drawer.classList.toggle('hidden', !open);
-  if (backdrop) backdrop.classList.toggle('hidden', !open);
+  const drawer = document.getElementById('sideDrawer') || document.querySelector('aside.drawer') || document.querySelector('aside');
+  const backdrop = document.getElementById('drawerBackdrop') || document.querySelector('.drawer-backdrop');
+  const shouldOpen = typeof open === 'boolean' ? open : (drawer ? drawer.classList.contains('hidden') || drawer.classList.contains('closed') : true);
+  if (drawer) {
+    drawer.classList.toggle('hidden', !shouldOpen);
+    drawer.classList.toggle('closed', !shouldOpen);
+    drawer.classList.toggle('open', shouldOpen);
+  }
+  if (backdrop) {
+    backdrop.classList.toggle('hidden', !shouldOpen);
+  }
 }
 
 function speakAlert(text) {
@@ -478,8 +483,7 @@ renderWorkHeader = function() {
           <div id="tabDashCard" class="card hidden">
             <h3 style="margin-top:0;">Gate Dashboard</h3>
             <div class="row" style="gap:16px;margin:8px 0;">
-              <div><strong>Inside Count:</strong> <span id="lblInsideCount">0</span></div>
-              <div><strong>Pending Queue:</strong> <span id="lblDashQueue">0</span></div>
+<div><strong>Pending Queue:</strong> <span id="lblDashQueue">0</span></div>
             </div>
             <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
             <div class="row" style="margin-top:10px;gap:8px;">
@@ -816,6 +820,10 @@ function findMatches(rawQuery) {
 }
 
 function handleManualVerify() {
+  playBeep(960, 140);
+  const __fb = document.getElementById('scanFeedback');
+  if (__fb && typeof showStatus === 'function') showStatus(__fb, 'ok', 'Scanned - 8s cooldown active');
+  playBeep(920, 120);
   const input = document.getElementById('codeInput');
   const val = input.value.trim();
   if (!val) {
@@ -1143,6 +1151,97 @@ async function logout() {
   state.token = '';
   saveState();
   location.reload();
+}
+
+
+let __lastBeepCtx = null;
+function playBeep(freq = 880, durationMs = 140) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!__lastBeepCtx) __lastBeepCtx = new AudioCtx();
+    if (__lastBeepCtx.state === 'suspended') __lastBeepCtx.resume();
+    const osc = __lastBeepCtx.createOscillator();
+    const gain = __lastBeepCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.18, __lastBeepCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, __lastBeepCtx.currentTime + durationMs / 1000);
+    osc.connect(gain);
+    gain.connect(__lastBeepCtx.destination);
+    osc.start();
+    osc.stop(__lastBeepCtx.currentTime + durationMs / 1000);
+  } catch (_) {}
+}
+
+const __recentScanMap = new Map();
+function isDuplicateScanCooldown(codeOrId, mode, windowMs = 8000) {
+  const key = `${String(codeOrId || '').trim().toUpperCase()}|${String(mode || '').toUpperCase()}`;
+  if (!key || key === '|') return false;
+  const now = Date.now();
+  const prev = __recentScanMap.get(key) || 0;
+  if (now - prev < windowMs) return true;
+  __recentScanMap.set(key, now);
+  return false;
+}
+
+
+function playAlertBeep() {
+  playBeep(260, 180);
+  setTimeout(() => playBeep(220, 220), 190);
+}
+
+function triggerRedAlert(message) {
+  playAlertBeep();
+  const fb = document.getElementById('scanFeedback');
+  const readerWrap = document.getElementById('reader-wrap') || document.getElementById('scannerCard');
+  if (fb) {
+    fb.textContent = message || 'ALERT: Duplicate / Invalid Scan';
+    fb.style.background = '#dc2626';
+    fb.style.color = '#ffffff';
+    fb.style.border = '2px solid #991b1b';
+    fb.style.fontWeight = '700';
+  }
+  if (readerWrap) {
+    readerWrap.style.boxShadow = '0 0 0 6px rgba(220, 38, 38, 0.85)';
+    readerWrap.style.border = '3px solid #dc2626';
+  }
+  document.body.style.boxShadow = 'inset 0 0 0 10px rgba(220, 38, 38, 0.75)';
+  setTimeout(() => {
+    if (readerWrap) {
+      readerWrap.style.boxShadow = '';
+      readerWrap.style.border = '';
+    }
+    document.body.style.boxShadow = '';
+    if (fb) {
+      fb.style.background = '';
+      fb.style.color = '';
+      fb.style.border = '';
+      fb.style.fontWeight = '';
+    }
+  }, 1800);
+}
+
+const __lastPassModeMap = new Map();
+function checkScanAlertCondition(codeOrId, mode) {
+  const cleanCode = String(codeOrId || '').trim().toUpperCase();
+  const cleanMode = String(mode || '').trim().toUpperCase();
+  if (!cleanCode) {
+    triggerRedAlert('GALAT / KHALI CODE');
+    return true;
+  }
+  if (typeof isDuplicateScanCooldown === 'function' && isDuplicateScanCooldown(cleanCode, cleanMode, 8000)) {
+    triggerRedAlert('REPEAT SCAN (8s LOCK): ' + cleanCode);
+    return true;
+  }
+  const prevMode = __lastPassModeMap.get(cleanCode);
+  if (prevMode && prevMode === cleanMode) {
+    __lastPassModeMap.set(cleanCode, cleanMode);
+    triggerRedAlert('DOUBLE ' + cleanMode + ' ALERT: ' + cleanCode);
+    return true;
+  }
+  __lastPassModeMap.set(cleanCode, cleanMode);
+  return false;
 }
 
 window.addEventListener('DOMContentLoaded', initUI);
