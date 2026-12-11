@@ -7,119 +7,48 @@
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     :root {
-      --bg: #0b1120;
-      --card: #111827;
-      --card2: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --primary: #2563eb;
-      --ok: #15803d;
-      --ok-bg: #052e16;
-      --err: #dc2626;
-      --err-bg: #450a0a;
-      --warn: #d97706;
-      --warn-bg: #451a03;
-      --border: #334155;
+      --bg: #0b1120; --card: #111827; --card2: #1e293b; --text: #f8fafc;
+      --muted: #94a3b8; --primary: #2563eb; --ok-bg: #052e16; --err-bg: #450a0a;
+      --warn-bg: #451a03; --border: #334155;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
     .wrap { max-width: 540px; margin: 0 auto; padding: 12px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 12px;
-    }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     h2 { margin: 0 0 12px; font-size: 19px; }
     label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 5px; }
-    input {
-      width: 100%;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--card2);
-      color: var(--text);
-      font-size: 15px;
-      outline: none;
-    }
-    input:focus { border-color: #60a5fa; }
-    button {
-      width: 100%;
-      padding: 12px 14px;
-      border: none;
-      border-radius: 10px;
-      font-size: 15px;
-      font-weight: 600;
-      color: #fff;
-      background: var(--primary);
-      cursor: pointer;
-    }
+    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 15px; outline: none; }
+    button { width: 100%; padding: 12px 14px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; color: #fff; background: var(--primary); cursor: pointer; }
     button:active { transform: scale(0.99); }
     button.secondary { background: var(--card2); border: 1px solid var(--border); }
     button.active-mode { background: #16a34a; color: #fff; }
-    button.danger { background: var(--err); }
+    button.danger { background: #dc2626; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .row { display: flex; gap: 8px; }
     .row > * { flex: 1; }
     .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
     .badge { padding: 4px 8px; border-radius: 8px; background: var(--card2); font-size: 12px; color: #cbd5e1; }
-    .status-box {
-      padding: 12px;
-      border-radius: 10px;
-      font-size: 14px;
-      line-height: 1.4;
-      margin: 10px 0;
-      border: 1px solid transparent;
-    }
+    .status-box { padding: 12px; border-radius: 10px; font-size: 14px; line-height: 1.4; margin: 10px 0; border: 1px solid transparent; }
     .st-ok { background: var(--ok-bg); border-color: #22c55e; color: #bbf7d0; }
     .st-err { background: var(--err-bg); border-color: #ef4444; color: #fecaca; }
     .st-warn { background: var(--warn-bg); border-color: #f59e0b; color: #fde68a; }
-    #reader-wrap {
-      display: none;
-      margin-top: 10px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 2px solid #3b82f6;
-      background: #000;
-    }
+    #reader-wrap { display: none; margin-top: 10px; border-radius: 12px; overflow: hidden; border: 2px solid #3b82f6; background: #000; }
     #reader { width: 100%; min-height: 360px; }
-    .match-box {
-      margin-top: 8px;
-      padding: 10px;
-      border-radius: 10px;
-      background: var(--card2);
-      border: 1px solid var(--border);
-      font-size: 13px;
-    }
+    .match-box { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--border); font-size: 13px; }
     .hidden { display: none; }
     .small { font-size: 12px; color: var(--muted); }
-    .admin-panel {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed var(--border);
-    }
+    .admin-panel { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <!-- 1. LOGIN SCREEN (Website style) -->
   <div id="loginView" class="card">
     <h2>Gateman Login</h2>
     <label for="loginGasUrl">GAS Web App URL (/exec)</label>
     <input id="loginGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
 
-    <label for="loginEventId">Event ID</label>
-    <input id="loginEventId" type="text" placeholder="EVT01" />
-
-    <label for="loginUserId">Gateman ID</label>
-    <input id="loginUserId" type="text" placeholder="gate1" />
+    <label for="loginUsername">Gateman Username</label>
+    <input id="loginUsername" type="text" placeholder="gate1" />
 
     <label for="loginPassword">Password</label>
     <input id="loginPassword" type="password" placeholder="Password daalein" />
@@ -130,7 +59,6 @@
     <div id="loginStatus" class="status-box hidden"></div>
   </div>
 
-  <!-- 2. MAIN WORK SCREEN -->
   <div id="workView" class="hidden">
     <div class="card">
       <div class="top-bar">
@@ -150,8 +78,8 @@
         <button id="btnModeOut" class="secondary" onclick="setMode('OUT')">Mode: OUT</button>
       </div>
 
-      <label for="codeInput">Pass Code ya Last 4 Digits</label>
-      <input id="codeInput" type="text" inputmode="numeric" placeholder="Last 4 digits ya full pass code" />
+      <label for="codeInput">Pass / Short Code / 4-Digit ID / Mobile</label>
+      <input id="codeInput" type="text" placeholder="A920, 4-digit ID, ya mobile number" onkeydown="if(event.key==='Enter') handleManualVerify()" />
 
       <div class="row" style="margin-top: 10px;">
         <button onclick="handleManualVerify()">Verify / Scan</button>
@@ -172,13 +100,11 @@
       <div id="matchList" class="match-box hidden"></div>
     </div>
 
-    <!-- Hidden / Password-protected Internal Controls -->
     <div class="card">
       <div class="row">
         <button class="secondary" onclick="toggleAdminPanel()">Internal / Sync Controls</button>
         <button class="secondary" onclick="logout()">Logout</button>
       </div>
-
       <div id="adminPanel" class="admin-panel hidden">
         <div class="small">Manual push ke liye kam se kam 15 min gap zaroori hai (300 logs par auto-push chalta hai).</div>
         <div class="row" style="margin-top: 8px;">
@@ -192,15 +118,7 @@
 </div>
 
 <script>
-/**
- * 3-Slot Pairing Rules:
- * Slot 1 (ID 1 + ID 4): Push :00,:10,:20,:30,:40,:50 | Pull :00 every hour
- * Slot 2 (ID 2 + ID 5): Push :02,:12,:22,:32,:42,:52 | Pull :05 every hour
- * Slot 3 (ID 3 + ID 6): Push :04,:14,:24,:34,:44,:54 | Pull :10 every hour
- * Emergency push limit: 300 pending logs.
- * Manual push cooldown: 15 minutes.
- */
-const STORAGE_KEY = 'gateman_v2_state';
+const STORAGE_KEY = 'gateman_di_v3_state';
 const MAX_QUEUE_LIMIT = 300;
 const MANUAL_COOLDOWN_MS = 15 * 60 * 1000;
 
@@ -219,20 +137,21 @@ let html5QrCode = null;
 let camRunning = false;
 let lastMinuteHandled = '';
 let isBusy = false;
-let waitingTask = null; // 'PULL' or 'PUSH' so nothing drops while busy
-let lastScannedKey = '';
-let lastScannedAt = 0;
+let waitingTask = null;
+let lastScanKey = '';
+let lastScanAt = 0;
 
 function defaultState() {
   return {
     loggedIn: false,
     gasUrl: '',
-    eventId: '',
-    gatemanId: '',
+    username: '',
     password: '',
+    token: '',
+    eventId: '',
     slot: 1,
     passes: [],
-    passStatusMap: {}, // pass_code -> 'IN' | 'OUT'
+    passStatusMap: {},
     bundleVersion: '',
     queue: [],
     lastPushAt: 0,
@@ -244,9 +163,7 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? Object.assign(defaultState(), JSON.parse(raw)) : defaultState();
-  } catch (_) {
-    return defaultState();
-  }
+  } catch (_) { return defaultState(); }
 }
 
 function saveState() {
@@ -259,17 +176,24 @@ function showStatus(el, type, msg) {
   el.classList.remove('hidden');
 }
 
+function inferSlotFromUsername(uname) {
+  const m = String(uname || '').match(/(\d+)/);
+  const n = m ? Number(m[1]) : 1;
+  return SLOT_CONFIG[n] ? n : 1;
+}
+
 function rebuildPassStatusMap() {
   const map = {};
   (state.passes || []).forEach(p => {
-    if (p && p.c && (p.lm === 'IN' || p.lm === 'OUT')) {
-      map[p.c] = p.lm;
+    const code = p.shortCode || p.passId;
+    if (code && (p.gateStatus === 'IN' || p.gateStatus === 'OUT')) {
+      map[code] = p.gateStatus;
+      if (p.passId) map[p.passId] = p.gateStatus;
     }
   });
-  // Overlay un-synced local queue in chronological order so local scans stay accurate
   (state.queue || []).forEach(q => {
-    if (q && q.matchedPass && (q.mode === 'IN' || q.mode === 'OUT')) {
-      map[q.matchedPass] = q.mode;
+    if (q.matchedCode && (q.mode === 'IN' || q.mode === 'OUT')) {
+      map[q.matchedCode] = q.mode;
     }
   });
   state.passStatusMap = map;
@@ -277,10 +201,9 @@ function rebuildPassStatusMap() {
 
 function initUI() {
   document.getElementById('loginGasUrl').value = state.gasUrl || '';
-  document.getElementById('loginEventId').value = state.eventId || '';
-  document.getElementById('loginUserId').value = state.gatemanId || '';
+  document.getElementById('loginUsername').value = state.username || '';
 
-  if (state.loggedIn && state.gasUrl && state.eventId && state.gatemanId && state.password) {
+  if (state.loggedIn && state.gasUrl && state.username && state.password) {
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('workView').classList.remove('hidden');
     rebuildPassStatusMap();
@@ -299,44 +222,45 @@ function initUI() {
 
 async function handleLogin() {
   const gasUrl = document.getElementById('loginGasUrl').value.trim();
-  const eventId = document.getElementById('loginEventId').value.trim();
-  const gatemanId = document.getElementById('loginUserId').value.trim();
+  const username = document.getElementById('loginUsername').value.trim();
   const password = document.getElementById('loginPassword').value;
   const st = document.getElementById('loginStatus');
 
-  if (!gasUrl || !eventId || !gatemanId || !password) {
-    showStatus(st, 'err', 'Kripya GAS URL, Event ID, Gateman ID aur Password teeno bharein.');
+  if (!gasUrl || !username || !password) {
+    showStatus(st, 'err', 'GAS URL, Username aur Password teeno bharein.');
     return;
   }
 
   const btn = document.getElementById('btnLogin');
   btn.disabled = true;
-  showStatus(st, 'warn', 'Login verify karke data download kiya ja raha hai...');
+  showStatus(st, 'warn', 'Login verify karke event data download ho raha hai...');
 
   try {
     const res = await fetch(gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'loginAndBundle', eventId, gatemanId, password })
+      body: JSON.stringify({ action: 'login', username, password })
     });
     const data = await res.json();
-    if (!data || !data.ok) {
-      showStatus(st, 'err', (data && data.error) || 'Login fail ho gaya.');
+    if (!data || !data.success || !data.user) {
+      showStatus(st, 'err', (data && data.message) || 'Login fail ho gaya.');
       btn.disabled = false;
       return;
     }
 
-    const passes = Array.isArray(data.passes) ? data.passes : [];
-    const slot = Number(data.slot || 1);
+    const bundle = data.initialBundle || {};
+    const passes = Array.isArray(bundle.passes) ? bundle.passes : [];
+    const evId = data.user.eventId || (data.events && data.events[0] && data.events[0].eventId) || '';
 
     state.loggedIn = true;
     state.gasUrl = gasUrl;
-    state.eventId = eventId;
-    state.gatemanId = gatemanId;
+    state.username = data.user.username || username;
     state.password = password;
-    state.slot = SLOT_CONFIG[slot] ? slot : 1;
+    state.token = data.token || '';
+    state.eventId = evId;
+    state.slot = inferSlotFromUsername(state.username);
     state.passes = passes;
-    state.bundleVersion = data.bundleVersion || new Date().toISOString();
+    state.bundleVersion = new Date().toISOString();
     rebuildPassStatusMap();
     saveState();
 
@@ -347,7 +271,7 @@ async function handleLogin() {
     if (passes.length > 0) {
       setBundleReadyUI();
     } else {
-      setBundleEmptyUI('Server se 0 passes aaye. Sheet mein event_id check karein.');
+      setBundleEmptyUI('Event ke liye 0 passes mile. Passes_Data sheet check karein.');
     }
   } catch (err) {
     showStatus(st, 'err', 'Network/Server error: ' + err.message);
@@ -358,8 +282,8 @@ async function handleLogin() {
 
 function renderWorkHeader() {
   const cfg = SLOT_CONFIG[state.slot] || SLOT_CONFIG[1];
-  document.getElementById('lblUser').textContent = `${state.gatemanId} (${state.eventId})`;
-  document.getElementById('lblSlot').textContent = `ID-${state.slot} | ${cfg.group}`;
+  document.getElementById('lblUser').textContent = `${state.username} (${state.eventId || '-'})`;
+  document.getElementById('lblSlot').textContent = `Slot ${state.slot} | ${cfg.group}`;
   document.getElementById('lblQueue').textContent = String(state.queue.length);
   document.getElementById('scheduleInfo').textContent =
     `Push: :${cfg.pushMins.map(m => String(m).padStart(2, '0')).join(', :')} | Pull: :${String(cfg.pullMin).padStart(2, '0')} | Limit: 300`;
@@ -373,7 +297,7 @@ function setBundleReadyUI() {
 
 function setBundleEmptyUI(msg) {
   const bar = document.getElementById('bundleBar');
-  showStatus(bar, 'err', msg || 'Data download nahi hua. Work shuru nahi ho sakta.');
+  showStatus(bar, 'err', msg || 'Data download nahi hua.');
   document.getElementById('scannerCard').classList.add('hidden');
 }
 
@@ -387,39 +311,63 @@ function drainWaitingTask() {
   }, 1500);
 }
 
-async function pullBundle(isInitial) {
-  if (!state.loggedIn) return;
-  if (isBusy) {
-    waitingTask = 'PULL';
-    return;
-  }
-  isBusy = true;
-  const bar = document.getElementById('bundleBar');
-  showStatus(bar, 'warn', isInitial ? 'Initial data download ho raha hai...' : 'Hourly data update ho raha hai...');
-
+async function ensureValidToken() {
+  if (state.token) return true;
   try {
     const res = await fetch(state.gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'loginAndBundle',
-        eventId: state.eventId,
-        gatemanId: state.gatemanId,
-        password: state.password
-      })
+      body: JSON.stringify({ action: 'login', username: state.username, password: state.password })
     });
-    const data = await res.json();
-    if (data && data.ok && Array.isArray(data.passes) && data.passes.length > 0) {
+    const d = await res.json();
+    if (d && d.success && d.token) {
+      state.token = d.token;
+      saveState();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function pullBundle(isInitial) {
+  if (!state.loggedIn) return;
+  if (isBusy) { waitingTask = 'PULL'; return; }
+  isBusy = true;
+  const bar = document.getElementById('bundleBar');
+  showStatus(bar, 'warn', isInitial ? 'Data download ho raha hai...' : 'Hourly data update ho raha hai...');
+
+  try {
+    await ensureValidToken();
+    const res = await fetch(state.gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'bundle', token: state.token, eventId: state.eventId })
+    });
+    let data = await res.json();
+    if (data && data.sessionExpired) {
+      const relog = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'login', username: state.username, password: state.password })
+      });
+      const rData = await relog.json();
+      if (rData && rData.success && rData.initialBundle) {
+        state.token = rData.token || state.token;
+        data = Object.assign({ success: true }, rData.initialBundle);
+      }
+    }
+
+    if (data && data.success && Array.isArray(data.passes) && data.passes.length > 0) {
       state.passes = data.passes;
-      state.bundleVersion = data.bundleVersion || new Date().toISOString();
+      state.bundleVersion = new Date().toISOString();
       rebuildPassStatusMap();
       saveState();
       setBundleReadyUI();
     } else if (state.passes.length > 0) {
-      showStatus(bar, 'warn', `Purana data active (${state.passes.length} passes). Naya update nahi mila.`);
+      showStatus(bar, 'warn', `Purana data active (${state.passes.length} passes).`);
       document.getElementById('scannerCard').classList.remove('hidden');
     } else {
-      setBundleEmptyUI((data && data.error) || '0 passes mile.');
+      setBundleEmptyUI((data && data.message) || '0 passes mile.');
     }
   } catch (err) {
     if (state.passes.length > 0) {
@@ -440,22 +388,34 @@ function setMode(mode) {
   document.getElementById('btnModeOut').className = mode === 'OUT' ? 'active-mode' : 'secondary';
 }
 
-function findMatches(query) {
-  const q = String(query || '').trim();
+function findMatches(rawQuery) {
+  let q = String(rawQuery || '').trim();
   if (!q) return [];
-  const exact = state.passes.filter(p => String(p.c).toLowerCase() === q.toLowerCase());
-  if (exact.length > 0) return exact;
-  if (/^\d{4}$/.test(q)) {
-    return state.passes.filter(p => String(p.l4 || p.c.slice(-4)) === q);
+  if (q.includes('|')) {
+    const parts = q.split('|');
+    q = (parts[2] || parts[1] || parts[0]).trim();
   }
-  return state.passes.filter(p => String(p.c).toLowerCase().endsWith(q.toLowerCase()));
+  const qUp = q.toUpperCase();
+  const digits = q.replace(/\D/g, '');
+
+  const exact = state.passes.filter(p =>
+    String(p.shortCode || '').toUpperCase() === qUp ||
+    String(p.passId || '').toUpperCase() === qUp ||
+    (digits.length === 10 && String(p.mobile || '').replace(/\D/g, '') === digits)
+  );
+  if (exact.length > 0) return exact;
+
+  if (/^\d{4}$/.test(q)) {
+    return state.passes.filter(p => String(p.idLast4 || '').trim() === q);
+  }
+  return state.passes.filter(p => String(p.shortCode || '').toUpperCase().endsWith(qUp));
 }
 
 function handleManualVerify() {
   const input = document.getElementById('codeInput');
   const val = input.value.trim();
   if (!val) {
-    showStatus(document.getElementById('scanFeedback'), 'err', 'Code ya last 4 digits daalein.');
+    showStatus(document.getElementById('scanFeedback'), 'err', 'Code, 4-digit ID ya mobile daalein.');
     return;
   }
   processCode(val, false);
@@ -467,14 +427,12 @@ function processCode(rawCode, fromCamera) {
     showStatus(document.getElementById('scanFeedback'), 'err', 'Pehle data download karein.');
     return;
   }
-
-  // Prevent accidental rapid camera double-fire within 2.5 seconds on same code
-  const dedupKey = `${currentMode}:${rawCode}`;
-  if (fromCamera && dedupKey === lastScannedKey && (Date.now() - lastScannedAt) < 2500) {
-    return;
+  if (fromCamera) {
+    const k = `${currentMode}:${rawCode}`;
+    if (k === lastScanKey && (Date.now() - lastScanAt) < 2500) return;
+    lastScanKey = k;
+    lastScanAt = Date.now();
   }
-  lastScannedKey = dedupKey;
-  lastScannedAt = Date.now();
 
   const matches = findMatches(rawCode);
   const fb = document.getElementById('scanFeedback');
@@ -482,53 +440,53 @@ function processCode(rawCode, fromCamera) {
 
   if (matches.length === 0) {
     ml.classList.add('hidden');
-    showStatus(fb, 'err', `Match nahi mila: "${rawCode}" (${currentMode})`);
+    showStatus(fb, 'err', `Pass nahi mila: "${rawCode}" (${currentMode})`);
+    return;
+  }
+  if (matches.length > 1 && /^\d{4}$/.test(String(rawCode).trim())) {
+    ml.classList.remove('hidden');
+    ml.innerHTML = `<strong>4-digit ID par ${matches.length} passes mile:</strong><br>` +
+      matches.slice(0, 8).map(m => `• ${m.shortCode} - ${m.fullName || ''} (${m.gateStatus || 'NEW'})`).join('<br>');
+    showStatus(fb, 'warn', `Ek se zyada match (${matches.length}). Short Code ya Mobile daalein.`);
     return;
   }
 
   const chosen = matches[0];
-  if (String(chosen.s || '').toUpperCase() === 'BLOCKED') {
-    showStatus(fb, 'err', `BLOCKED PASS: ${chosen.c} (${chosen.n || ''})`);
+  const codeKey = chosen.shortCode || chosen.passId;
+  if (String(chosen.approvalStatus || '').toUpperCase() !== 'APPROVED') {
+    showStatus(fb, 'err', `Pass Approved nahi hai (${chosen.approvalStatus}): ${codeKey}`);
     return;
   }
 
-  const prevMode = (state.passStatusMap && state.passStatusMap[chosen.c]) || '';
+  const prevMode = (state.passStatusMap && state.passStatusMap[codeKey]) || '';
   let flag = 'OK';
-  if (currentMode === 'IN' && prevMode === 'IN') {
-    flag = 'DOUBLE_IN';
-  } else if (currentMode === 'OUT' && prevMode !== 'IN') {
-    flag = prevMode === 'OUT' ? 'DOUBLE_OUT' : 'OUT_WITHOUT_IN';
-  }
+  if (currentMode === 'IN' && prevMode === 'IN') flag = 'DOUBLE_IN';
+  else if (currentMode === 'OUT' && prevMode !== 'IN') flag = prevMode === 'OUT' ? 'DOUBLE_OUT' : 'OUT_WITHOUT_IN';
 
-  const logEntry = {
-    logId: `${state.eventId}_${state.gatemanId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+  const clientScanId = 'APK_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  const entry = {
+    clientScanId: clientScanId,
+    query: chosen.shortCode || chosen.passId || rawCode,
+    matchedCode: codeKey,
     mode: currentMode,
-    code: rawCode,
-    matchedPass: chosen.c,
     flag: flag,
     clientTs: new Date().toISOString()
   };
 
-  state.queue.push(logEntry);
+  state.queue.push(entry);
   state.passStatusMap = state.passStatusMap || {};
-  state.passStatusMap[chosen.c] = currentMode;
+  state.passStatusMap[codeKey] = currentMode;
+  chosen.gateStatus = currentMode;
   saveState();
   renderWorkHeader();
+  ml.classList.add('hidden');
 
   if (flag === 'DOUBLE_IN') {
-    showStatus(fb, 'err', `ALERT: DOUBLE IN! ${chosen.c} (${chosen.n || 'Pass'}) pehle se IN tha — bina OUT hue bahar gaya!`);
+    showStatus(fb, 'err', `DOUBLE IN ALERT! ${chosen.fullName || codeKey} (${codeKey}) pehle se IN tha!`);
   } else if (flag === 'DOUBLE_OUT' || flag === 'OUT_WITHOUT_IN') {
-    showStatus(fb, 'warn', `ALERT: ${flag}! ${chosen.c} (${chosen.n || 'Pass'}) ka pichla status IN nahi tha.`);
+    showStatus(fb, 'warn', `${flag}: ${chosen.fullName || codeKey} (${codeKey}) ka pichla status IN nahi tha.`);
   } else {
-    showStatus(fb, 'ok', `${currentMode} OK: ${chosen.c} (${chosen.n || 'Pass'})`);
-  }
-
-  if (matches.length > 1) {
-    ml.classList.remove('hidden');
-    ml.innerHTML = `<strong>${matches.length} matches mile (pehla select hua):</strong><br>` +
-      matches.slice(0, 8).map(m => `• ${m.c} (${m.n || '-'}) [${state.passStatusMap[m.c] || 'NEW'}]`).join('<br>');
-  } else {
-    ml.classList.add('hidden');
+    showStatus(fb, 'ok', `${currentMode} OK: ${chosen.fullName || codeKey} (${codeKey})`);
   }
 
   if (state.queue.length >= MAX_QUEUE_LIMIT) {
@@ -537,12 +495,9 @@ function processCode(rawCode, fromCamera) {
 }
 
 async function toggleCamera() {
-  if (camRunning) {
-    await stopCamera();
-    return;
-  }
+  if (camRunning) { await stopCamera(); return; }
   if (!window.Html5Qrcode) {
-    showStatus(document.getElementById('scanFeedback'), 'err', 'QR scanner library load nahi hui.');
+    showStatus(document.getElementById('scanFeedback'), 'err', 'Scanner library load nahi hui.');
     return;
   }
   document.getElementById('reader-wrap').style.display = 'block';
@@ -551,9 +506,7 @@ async function toggleCamera() {
     await html5QrCode.start(
       { facingMode: 'environment' },
       { fps: 12, qrbox: { width: 280, height: 280 } },
-      (decodedText) => {
-        processCode(decodedText, true);
-      },
+      (txt) => processCode(txt, true),
       () => {}
     );
     camRunning = true;
@@ -576,11 +529,11 @@ async function stopCamera() {
 async function handleFileScan(event) {
   const file = event.target.files && event.target.files[0];
   if (!file || !window.Html5Qrcode) return;
-  const tempScanner = html5QrCode || new Html5Qrcode('reader');
+  const temp = html5QrCode || new Html5Qrcode('reader');
   try {
-    const result = await tempScanner.scanFile(file, true);
-    processCode(result, false);
-  } catch (err) {
+    const res = await temp.scanFile(file, true);
+    processCode(res, false);
+  } catch (_) {
     showStatus(document.getElementById('scanFeedback'), 'err', 'Image mein QR nahi mila.');
   } finally {
     event.target.value = '';
@@ -595,43 +548,49 @@ function isNearPullWindow(nowDate, slot) {
 
 async function pushQueueToServer(reason) {
   if (!state.loggedIn || state.queue.length === 0) return;
-  if (isBusy) {
-    waitingTask = 'PUSH';
-    return;
-  }
+  if (isBusy) { waitingTask = 'PUSH'; return; }
   isBusy = true;
-  const batch = state.queue.slice(0, 100);
+
+  const syncedIds = [];
+  const batch = state.queue.slice(0, 60);
 
   try {
-    const res = await fetch(state.gasUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'syncLogs',
-        eventId: state.eventId,
-        gatemanId: state.gatemanId,
-        password: state.password,
-        logs: batch
-      })
-    });
-    const data = await res.json();
-    if (data && data.ok && Array.isArray(data.syncedIds)) {
-      const doneSet = new Set(data.syncedIds);
-      state.queue = state.queue.filter(item => !doneSet.has(item.logId));
+    await ensureValidToken();
+    for (let i = 0; i < batch.length; i++) {
+      const item = batch[i];
+      const res = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'scan',
+          token: state.token,
+          scanPayload: {
+            query: item.query,
+            mode: item.mode,
+            clientScanId: item.clientScanId
+          }
+        })
+      });
+      const d = await res.json();
+      if (d && (d.success || d.sound === 'DUPLICATE')) {
+        syncedIds.push(item.clientScanId);
+      } else {
+        break;
+      }
+    }
+
+    if (syncedIds.length > 0) {
+      const done = new Set(syncedIds);
+      state.queue = state.queue.filter(q => !done.has(q.clientScanId));
       state.lastPushAt = Date.now();
       saveState();
       renderWorkHeader();
       const adminMsg = document.getElementById('adminMsg');
-      if (adminMsg) {
-        adminMsg.textContent = `Synced (${reason}): ${data.syncedIds.length} logs at ${new Date().toLocaleTimeString()}`;
-      }
-      // If more logs remain (e.g., 300 batch), queue next push cleanly
-      if (state.queue.length >= 100) {
-        waitingTask = 'PUSH';
-      }
+      if (adminMsg) adminMsg.textContent = `Synced (${reason}): ${syncedIds.length} logs at ${new Date().toLocaleTimeString()}`;
+      if (state.queue.length >= 60) waitingTask = 'PUSH';
     }
   } catch (_) {
-    // Keep logs in queue safely
+    // Keep remaining logs safely in local queue
   } finally {
     isBusy = false;
     drainWaitingTask();
@@ -649,7 +608,6 @@ function schedulerTick() {
   const cfg = SLOT_CONFIG[state.slot] || SLOT_CONFIG[1];
   const minute = now.getMinutes();
 
-  // 1) Hourly Pull at slot pullMin
   const pullKey = `${ymdh}-${cfg.pullMin}`;
   if (minute === cfg.pullMin && state.lastPullKey !== pullKey) {
     state.lastPullKey = pullKey;
@@ -658,13 +616,11 @@ function schedulerTick() {
     return;
   }
 
-  // 2) Push if 300 logs reached (and not right on pull window)
   if (state.queue.length >= MAX_QUEUE_LIMIT && !isNearPullWindow(now, state.slot)) {
-    pushQueueToServer('300 logs limit');
+    pushQueueToServer('300-log limit');
     return;
   }
 
-  // 3) Scheduled 10-min slot push
   if (state.queue.length > 0 && cfg.pushMins.includes(minute) && !isNearPullWindow(now, state.slot)) {
     pushQueueToServer('slot schedule');
   }
@@ -676,24 +632,23 @@ function toggleAdminPanel() {
 
 function manualPushWithAuth() {
   const adminMsg = document.getElementById('adminMsg');
-  const enteredPass = prompt('Manual push ke liye Gateman Password daalein:');
-  if (!enteredPass || enteredPass !== state.password) {
-    adminMsg.textContent = 'Galat password. Manual push cancel.';
+  const p = prompt('Manual push ke liye Password daalein:');
+  if (!p || p !== state.password) {
+    adminMsg.textContent = 'Galat password.';
     return;
   }
   const elapsed = Date.now() - (state.lastPushAt || 0);
   if (state.queue.length < MAX_QUEUE_LIMIT && elapsed < MANUAL_COOLDOWN_MS) {
-    const minsLeft = Math.ceil((MANUAL_COOLDOWN_MS - elapsed) / 60000);
-    adminMsg.textContent = `15-min cooldown active. ${minsLeft} min baad try karein.`;
+    adminMsg.textContent = `15-min cooldown active (${Math.ceil((MANUAL_COOLDOWN_MS - elapsed) / 60000)} min baaki).`;
     return;
   }
   pushQueueToServer('manual');
 }
 
 function forcePullNow() {
-  const enteredPass = prompt('Data update ke liye Gateman Password daalein:');
-  if (!enteredPass || enteredPass !== state.password) {
-    document.getElementById('adminMsg').textContent = 'Galat password. Pull cancel.';
+  const p = prompt('Data update ke liye Password daalein:');
+  if (!p || p !== state.password) {
+    document.getElementById('adminMsg').textContent = 'Galat password.';
     return;
   }
   pullBundle(false);
@@ -703,6 +658,7 @@ function logout() {
   stopCamera();
   state.loggedIn = false;
   state.password = '';
+  state.token = '';
   saveState();
   location.reload();
 }
