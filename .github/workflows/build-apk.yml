@@ -43,26 +43,26 @@ jobs:
             ${{ runner.os }}-gradle-8.2.1-
             ${{ runner.os }}-gradle-
 
-      - name: Grant camera and vibrate permissions in AndroidManifest.xml
+      - name: Set Android version 2.0 and permissions
         run: |
           node -e '
           const fs = require("fs");
-          const p = "android/app/src/main/AndroidManifest.xml";
-          if (fs.existsSync(p)) {
-            let xml = fs.readFileSync(p, "utf8");
-            const perms = [
-              "android.permission.CAMERA",
-              "android.permission.VIBRATE"
-            ];
-            for (const perm of perms) {
+          const manifestPath = "android/app/src/main/AndroidManifest.xml";
+          if (fs.existsSync(manifestPath)) {
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            for (const perm of ["android.permission.CAMERA", "android.permission.VIBRATE"]) {
               if (!xml.includes(perm)) {
-                xml = xml.replace(
-                  "<application",
-                  `<uses-permission android:name="${perm}" />\n    <application`
-                );
+                xml = xml.replace("<application", `<uses-permission android:name="${perm}" />\n    <application`);
               }
             }
-            fs.writeFileSync(p, xml, "utf8");
+            fs.writeFileSync(manifestPath, xml, "utf8");
+          }
+          const gradlePath = "android/app/build.gradle";
+          if (fs.existsSync(gradlePath)) {
+            let g = fs.readFileSync(gradlePath, "utf8");
+            g = g.replace(/versionCode\s+\d+/, "versionCode 2");
+            g = g.replace(/versionName\s+"[^"]+"/, "versionName \"2.0\"");
+            fs.writeFileSync(gradlePath, g, "utf8");
           }
           '
 
@@ -94,8 +94,9 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk gateman-latest.apk
           if gh release view Latest >/dev/null 2>&1; then
+            gh release delete-asset Latest app-debug.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset Latest gateman-offline-apk.zip --yes >/dev/null 2>&1 || true
             gh release upload Latest gateman-latest.apk --clobber
           else
-            gh release create Latest gateman-latest.apk --title "GateMan Latest APK" --notes "Automated GateMan v2.0 APK build"
+            gh release create Latest gateman-latest.apk --title "GateMan v2.0 APK" --notes "Fresh GateMan v2.0 APK build"
           fi
