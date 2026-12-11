@@ -22,7 +22,12 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
+
+      - name: Install dependencies and add Android platform
+        run: |
+          npm install
+          npx cap add android || true
+          npx cap sync android
 
       - name: Cache Gradle wrapper and distributions
         uses: actions/cache@v4
@@ -30,16 +35,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-8.2.1-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-8.2.1-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-8.2.1-
             ${{ runner.os }}-gradle-
-
-      - name: Install dependencies and add Android platform
-        run: |
-          npm install
-          npx cap add android || true
-          npx cap sync android
 
       - name: Grant camera permission in AndroidManifest.xml
         run: |
