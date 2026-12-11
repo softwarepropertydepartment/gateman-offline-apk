@@ -16,7 +16,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -38,7 +37,7 @@ jobs:
 
       - name: Install dependencies and add Android platform
         run: |
-          npm ci || npm install
+          npm install
           npx cap add android || true
           npx cap sync android
 
