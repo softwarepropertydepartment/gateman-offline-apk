@@ -23,9 +23,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install dependencies and add Android platform
         run: |
           npm install
@@ -51,6 +48,8 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug
